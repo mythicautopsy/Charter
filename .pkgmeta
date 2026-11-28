@@ -1,0 +1,9 @@
+package-as: Charter
+
+manual-changelog: CHANGELOG.md
+
+ignore:
+  - .github
+  - Charter-logo-400.png
+  - Charter-summary.md
+  - CLAUDE.md

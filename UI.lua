@@ -1,0 +1,416 @@
+-- Charter: main window and shared widgets.
+local _, C = ...
+
+local UI = {}
+C.UI = UI
+
+UI.colors = {
+  bg      = { 0.078, 0.086, 0.110 },
+  panel   = { 0.094, 0.106, 0.133 },
+  well    = { 0.059, 0.067, 0.086 },
+  border  = { 0.173, 0.192, 0.235 },
+  text    = { 0.910, 0.902, 0.882 },
+  soft    = { 0.788, 0.800, 0.827 },
+  muted   = { 0.553, 0.576, 0.627 },
+  gold    = { 0.878, 0.698, 0.322 },
+  good    = { 0.498, 0.820, 0.545 },
+  bad     = { 1.000, 0.604, 0.541 },
+  blue    = { 0.435, 0.659, 1.000 },
+  purple  = { 0.788, 0.627, 1.000 },
+  hover   = { 0.149, 0.165, 0.200 },
+}
+local col = UI.colors
+local FLAT = "Interface\\Buttons\\WHITE8x8"
+
+function UI.Font(fs, size, color, flags)
+  fs:SetFont(STANDARD_TEXT_FONT, size or 12, flags or "")
+  local c = color or col.text
+  fs:SetTextColor(c[1], c[2], c[3])
+  return fs
+end
+
+function UI.Text(parent, size, color, layer)
+  local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+  UI.Font(fs, size, color)
+  fs:SetJustifyH("LEFT")
+  fs:SetWordWrap(false)
+  return fs
+end
+
+function UI.Box(parent, bg, border)
+  local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  f:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
+  local b = bg or col.panel
+  local e = border or col.border
+  f:SetBackdropColor(b[1], b[2], b[3], b[4] or 1)
+  f:SetBackdropBorderColor(e[1], e[2], e[3], e[4] or 1)
+  return f
+end
+
+-- Flat button. style: "primary" (gold), "chip" (toggle pill) or nil (outline).
+function UI.Button(parent, label, width, height, style)
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b:SetSize(width or 90, height or 26)
+  b:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
+  b.text = UI.Text(b, 12)
+  b.text:SetPoint("CENTER")
+  b.text:SetJustifyH("CENTER")
+  b.text:SetText(label)
+  b.style = style
+  function b:Paint()
+    if self.style == "primary" then
+      self:SetBackdropColor(col.gold[1], col.gold[2], col.gold[3], self:IsEnabled() and 1 or 0.4)
+      self:SetBackdropBorderColor(col.gold[1], col.gold[2], col.gold[3], 1)
+      self.text:SetTextColor(col.bg[1], col.bg[2], col.bg[3])
+    elseif self.style == "chip" and self.active then
+      self:SetBackdropColor(col.gold[1], col.gold[2], col.gold[3], 0.14)
+      self:SetBackdropBorderColor(col.gold[1], col.gold[2], col.gold[3], 0.9)
+      self.text:SetTextColor(0.94, 0.79, 0.43)
+    else
+      local h = self.hovered and col.hover or col.panel
+      self:SetBackdropColor(h[1], h[2], h[3], 1)
+      self:SetBackdropBorderColor(col.border[1], col.border[2], col.border[3], 1)
+      local t = self:IsEnabled() and col.soft or col.muted
+      self.text:SetTextColor(t[1], t[2], t[3])
+    end
+  end
+  b:SetScript("OnEnter", function(self)
+    self.hovered = true
+    self:Paint()
+    if self.tip then
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end
+  end)
+  b:SetScript("OnLeave", function(self)
+    self.hovered = false
+    self:Paint()
+    GameTooltip:Hide()
+  end)
+  b:HookScript("OnEnable", function(self) self:Paint() end)
+  b:HookScript("OnDisable", function(self) self:Paint() end)
+  b:Paint()
+  return b
+end
+
+function UI.SetActive(btn, on)
+  btn.active = on and true or false
+  btn:Paint()
+end
+
+function UI.EditBox(parent, width, height)
+  local box = UI.Box(parent, col.well)
+  box:SetSize(width or 200, height or 26)
+  local e = CreateFrame("EditBox", nil, box)
+  e:SetPoint("TOPLEFT", 8, 0)
+  e:SetPoint("BOTTOMRIGHT", -8, 0)
+  e:SetAutoFocus(false)
+  e:SetFontObject(ChatFontNormal)
+  UI.Font(e, 12)
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  box.edit = e
+  box.placeholder = UI.Text(box, 12, col.muted)
+  box.placeholder:SetPoint("LEFT", 8, 0)
+  e:HookScript("OnTextChanged", function(self)
+    box.placeholder:SetShown(self:GetText() == "")
+  end)
+  return box
+end
+
+function UI.Divider(parent)
+  local t = parent:CreateTexture(nil, "ARTWORK")
+  t:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)
+  t:SetHeight(1)
+  return t
+end
+
+-- Small label + value block used on the member card.
+function UI.Stat(parent, label, width)
+  local f = UI.Box(parent, col.well, col.well)
+  f:SetSize(width or 130, 40)
+  f.label = UI.Text(f, 11, col.muted)
+  f.label:SetPoint("TOPLEFT", 8, -6)
+  f.label:SetText(label)
+  f.value = UI.Text(f, 12, col.text)
+  f.value:SetPoint("TOPLEFT", 8, -21)
+  f.value:SetPoint("RIGHT", -8, 0)
+  return f
+end
+
+-- Prompt: a small form with one or more text fields.
+-- fields = { { label = "Discord", value = "x", max = 40 }, ... }
+local prompt
+function UI.Prompt(title, fields, onSave, hint)
+  if not prompt then
+    prompt = UI.Box(UIParent, col.bg, col.gold)
+    prompt:SetFrameStrata("DIALOG")
+    prompt:SetSize(360, 100)
+    prompt:SetPoint("CENTER", 0, 80)
+    prompt:EnableMouse(true)
+    prompt.title = UI.Text(prompt, 14, col.text)
+    prompt.title:SetPoint("TOPLEFT", 16, -14)
+    prompt.hint = UI.Text(prompt, 11, col.muted)
+    prompt.hint:SetPoint("TOPLEFT", 16, -34)
+    prompt.hint:SetPoint("RIGHT", -16, 0)
+    prompt.hint:SetWordWrap(true)
+    prompt.rows = {}
+    prompt.save = UI.Button(prompt, "Save", 90, 26, "primary")
+    prompt.cancel = UI.Button(prompt, "Cancel", 90, 26)
+    prompt.save:SetPoint("BOTTOMRIGHT", -16, 14)
+    prompt.cancel:SetPoint("RIGHT", prompt.save, "LEFT", -8, 0)
+    prompt.cancel:SetScript("OnClick", function() prompt:Hide() end)
+    tinsert(UISpecialFrames, "CharterPrompt")
+    _G.CharterPrompt = prompt
+  end
+  prompt.title:SetText(title)
+  prompt.hint:SetText(hint or "")
+  local top = hint and hint ~= "" and 64 or 44
+  for _, r in ipairs(prompt.rows) do r:Hide() end
+  for i, fdef in ipairs(fields) do
+    local r = prompt.rows[i]
+    if not r then
+      r = CreateFrame("Frame", nil, prompt)
+      r:SetSize(328, 48)
+      r.label = UI.Text(r, 11, col.muted)
+      r.label:SetPoint("TOPLEFT", 0, 0)
+      r.box = UI.EditBox(r, 328, 26)
+      r.box:SetPoint("TOPLEFT", 0, -16)
+      prompt.rows[i] = r
+    end
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 16, -top - (i - 1) * 52)
+    r.label:SetText(fdef.label)
+    r.box.edit:SetMaxLetters(fdef.max or 80)
+    r.box.edit:SetText(fdef.value or "")
+    r.box.placeholder:SetText(fdef.placeholder or "")
+    r.box.placeholder:SetShown((fdef.value or "") == "")
+    r:Show()
+  end
+  prompt:SetHeight(top + #fields * 52 + 52)
+  prompt.save:SetScript("OnClick", function()
+    local values = {}
+    for i = 1, #fields do values[i] = prompt.rows[i].box.edit:GetText() end
+    prompt:Hide()
+    onSave(values)
+  end)
+  prompt:Show()
+  if prompt.rows[1] then prompt.rows[1].box.edit:SetFocus() end
+end
+
+-- Read-only text the player can copy (export).
+local export
+function UI.ShowExport(title, text)
+  if not export then
+    export = UI.Box(UIParent, col.bg, col.gold)
+    export:SetFrameStrata("DIALOG")
+    export:SetSize(560, 380)
+    export:SetPoint("CENTER")
+    export:EnableMouse(true)
+    export.title = UI.Text(export, 14)
+    export.title:SetPoint("TOPLEFT", 16, -14)
+    local hint = UI.Text(export, 11, col.muted)
+    hint:SetPoint("TOPLEFT", 16, -34)
+    hint:SetText("Press Ctrl+C (Cmd+C on Mac) to copy, then paste into Google Sheets or Excel.")
+    local well = UI.Box(export, col.well)
+    well:SetPoint("TOPLEFT", 16, -56)
+    well:SetPoint("BOTTOMRIGHT", -16, 52)
+    local scroll = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 8, -8)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 8)
+    local e = CreateFrame("EditBox", nil, scroll)
+    e:SetMultiLine(true)
+    e:SetAutoFocus(false)
+    e:SetFontObject(ChatFontNormal)
+    e:SetWidth(480)
+    e:SetScript("OnEscapePressed", function() export:Hide() end)
+    scroll:SetScrollChild(e)
+    export.edit = e
+    local close = UI.Button(export, "Close", 90, 26)
+    close:SetPoint("BOTTOMRIGHT", -16, 14)
+    close:SetScript("OnClick", function() export:Hide() end)
+    tinsert(UISpecialFrames, "CharterExport")
+    _G.CharterExport = export
+  end
+  export.title:SetText(title)
+  export.edit:SetText(text)
+  export:Show()
+  export.edit:SetFocus()
+  export.edit:HighlightText()
+end
+
+-- Main window ---------------------------------------------------------------------
+local W, H = 900, 560
+local win
+
+local TABS = {
+  { key = "roster",   label = "Roster" },
+  { key = "log",      label = "Log",      officer = true },
+  { key = "settings", label = "Settings" },
+}
+
+local function initials(name)
+  local out = ""
+  for word in (name or ""):gmatch("%S+") do
+    if #out < 3 and word:sub(1, 1):match("%a") then out = out .. word:sub(1, 1):upper() end
+  end
+  return out ~= "" and out or "G"
+end
+
+function C:BuildWindow()
+  if win then return win end
+  win = UI.Box(UIParent, col.bg)
+  _G.CharterFrame = win
+  win:SetSize(W, H)
+  win:SetPoint("CENTER")
+  win:SetFrameStrata("HIGH")
+  win:SetClampedToScreen(true)
+  win:SetMovable(true)
+  win:EnableMouse(true)
+  win:RegisterForDrag("LeftButton")
+  win:SetScript("OnDragStart", win.StartMoving)
+  win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  win:SetScale(self.db.settings.windowScale or 1)
+  win:Hide()
+  tinsert(UISpecialFrames, "CharterFrame")
+
+  -- header
+  local head = UI.Box(win, col.panel, col.panel)
+  head:SetPoint("TOPLEFT", 1, -1)
+  head:SetPoint("TOPRIGHT", -1, -1)
+  head:SetHeight(56)
+  local line = UI.Divider(win)
+  line:SetPoint("TOPLEFT", head, "BOTTOMLEFT")
+  line:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT")
+
+  local crest = UI.Box(head, col.gold, col.gold)
+  crest:SetSize(34, 34)
+  crest:SetPoint("LEFT", 16, 0)
+  win.crestText = UI.Text(crest, 13, col.bg)
+  win.crestText:SetPoint("CENTER")
+  win.crestText:SetJustifyH("CENTER")
+
+  win.guildName = UI.Text(head, 15, col.text)
+  win.guildName:SetPoint("TOPLEFT", crest, "TOPRIGHT", 12, -1)
+  win.guildInfo = UI.Text(head, 11, col.muted)
+  win.guildInfo:SetPoint("BOTTOMLEFT", crest, "BOTTOMRIGHT", 12, 1)
+
+  win.tabs = {}
+  local prev
+  for _, t in ipairs(TABS) do
+    local b = UI.Button(head, t.label, 84, 28, "chip")
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT", head, "LEFT", 300, 0) end
+    b:SetScript("OnClick", function() C:ShowTab(t.key) end)
+    b.def = t
+    win.tabs[t.key] = b
+    prev = b
+  end
+
+  local close = CreateFrame("Button", nil, head, "UIPanelCloseButton")
+  close:SetPoint("RIGHT", -8, 0)
+  close:SetScript("OnClick", function() win:Hide() end)
+
+  win.badge = UI.Text(head, 11, col.soft)
+  win.badge:SetPoint("RIGHT", close, "LEFT", -8, 6)
+  win.badge:SetJustifyH("RIGHT")
+  win.syncText = UI.Text(head, 11, col.muted)
+  win.syncText:SetPoint("RIGHT", close, "LEFT", -8, -8)
+  win.syncText:SetJustifyH("RIGHT")
+
+  -- content area
+  win.body = CreateFrame("Frame", nil, win)
+  win.body:SetPoint("TOPLEFT", 1, -58)
+  win.body:SetPoint("BOTTOMRIGHT", -1, 1)
+  win.pages = {}
+  return win
+end
+
+function C:Page(key)
+  local w = self:BuildWindow()
+  if not w.pages[key] then
+    local p = CreateFrame("Frame", nil, w.body)
+    p:SetAllPoints()
+    p:Hide()
+    w.pages[key] = p
+  end
+  return w.pages[key]
+end
+
+local builders = {}
+function C:RegisterPage(key, build, refresh)
+  builders[key] = { build = build, refresh = refresh }
+end
+
+function C:ShowTab(key)
+  local w = self:BuildWindow()
+  local def
+  for _, t in ipairs(TABS) do if t.key == key then def = t end end
+  if def and def.officer and not self:IAmOfficer() then key = "roster" end
+  for k, p in pairs(w.pages) do p:SetShown(k == key) end
+  local page = self:Page(key)
+  local b = builders[key]
+  if b and not page.built then
+    b.build(page)
+    page.built = true
+  end
+  page:Show()
+  for k, btn in pairs(w.tabs) do UI.SetActive(btn, k == key) end
+  w.current = key
+  if b and b.refresh then b.refresh(page) end
+end
+
+function C:RefreshHeader()
+  if not win then return end
+  local g = self:Guild()
+  local gname = self:GuildKey() or "No guild"
+  win.crestText:SetText(initials(gname))
+  win.guildName:SetText(gname)
+  if g then
+    local total, online, users = 0, 0, 0
+    local weekAgo = self.Now() - 7 * 86400
+    for _, rec in pairs(g.members) do
+      total = total + 1
+      if rec.online then online = online + 1 end
+      if rec.charterSeen and rec.charterSeen > weekAgo then users = users + 1 end
+    end
+    win.guildInfo:SetText(total .. " members · " .. online .. " online · " .. users .. " others using Charter")
+    win.syncText:SetText("Last scan " .. self.Ago(g.lastScan) .. (self:QueueLength() > 0 and " · syncing" or ""))
+  else
+    win.guildInfo:SetText("Join a guild to use Charter")
+    win.syncText:SetText("")
+  end
+  local me = g and g.members[UnitGUID("player") or ""]
+  local rank = me and me.rankName or ""
+  win.badge:SetText(self.DisplayName(UnitName("player")) .. (rank ~= "" and (" · " .. rank) or ""))
+  local officer = self:IAmOfficer()
+  win.tabs.log:SetShown(officer)
+  win.tabs.settings:ClearAllPoints()
+  if officer then
+    win.tabs.settings:SetPoint("LEFT", win.tabs.log, "RIGHT", 6, 0)
+  else
+    win.tabs.settings:SetPoint("LEFT", win.tabs.roster, "RIGHT", 6, 0)
+  end
+end
+
+function C:ToggleWindow()
+  local w = self:BuildWindow()
+  if w:IsShown() then
+    w:Hide()
+    return
+  end
+  w:Show()
+  self:RefreshHeader()
+  self:ShowTab(w.current or "roster")
+  self:RequestRoster(false)
+end
+
+function C:RefreshWindow()
+  if not win or not win:IsShown() then return end
+  self:RefreshHeader()
+  local b = builders[win.current]
+  if b and b.refresh then b.refresh(self:Page(win.current)) end
+end
+
+C:Listen("ROSTER_UPDATED", function() C:RefreshWindow() end)
+C:Listen("LOG_ADDED", function() C:RefreshWindow() end)
