@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Members who were already in the guild before Charter's first scan, and whose join date the game no longer remembers, now show "Before <date of first scan>" instead of "unknown".
+
 ## 0.3.0
 
 - Guild chat under the roster (toggle with the Chat button), so you can chat while browsing members.

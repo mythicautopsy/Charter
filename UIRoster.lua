@@ -72,7 +72,7 @@ local SORTS = {
     return byName(a, b)
   end,
   joined = function(a, b)
-    local ja, jb = C:FieldValue(a, "joined") or 0, C:FieldValue(b, "joined") or 0
+    local ja, jb = C:JoinInfo(a) or 0, C:JoinInfo(b) or 0
     if ja ~= jb then return ja > jb end
     return byName(a, b)
   end,
@@ -255,8 +255,7 @@ local function fillRow(r, item)
   r.cells.alts:SetText(altText)
   r.expand:SetShown(#alts > 0 and state.group and state.search == "")
 
-  local j = C:FieldValue(rec, "joined")
-  r.cells.joined:SetText(j and date("%d %b", j) or "")
+  r.cells.joined:SetText(C:JoinText(rec, true))
   r:Paint()
   r:Show()
 end
@@ -500,8 +499,10 @@ local function detailsText(rec)
     table.insert(hist, ((h.toIndex or 0) < (h.fromIndex or 0) and "Promoted to " or "Demoted to ") .. (h.to or "?")
       .. MUTED .. " · " .. C.Date(h.t) .. (h.by and (" by " .. h.by) or "") .. "|r")
   end
-  local joined = C:FieldValue(rec, "joined")
-  if joined then
+  local joined, before = C:JoinInfo(rec)
+  if joined and before then
+    table.insert(hist, "Joined" .. MUTED .. " before " .. C.Date(joined) .. " (before Charter's first scan)|r")
+  elseif joined then
     table.insert(hist, "Joined" .. MUTED .. " · " .. C.Date(joined) .. (rec.invitedBy and (", invited by " .. rec.invitedBy) or "") .. "|r")
   end
   section(lines, "HISTORY")
@@ -531,9 +532,8 @@ local function fillCard(rec)
   local lfg = C:LFGStatus(rec)
   c.lfg:SetText(lfg and ("In LFG: " .. C.LFGText(lfg) .. (lfg.comment ~= "" and (" - " .. lfg.comment) or "")) or "")
 
-  local joined = C:FieldValue(rec, "joined")
   c.stats[1].value:SetText(rec.rankName or "?")
-  c.stats[2].value:SetText(joined and C.Date(joined) or "unknown")
+  c.stats[2].value:SetText(C:JoinText(rec))
   c.stats[3].value:SetText(rec.online and ("Online · " .. (rec.zone or "")) or C.Ago(rec.lastOnline))
   c.stats[4].value:SetText(C:FieldValue(owner, "discord") or "not set")
 

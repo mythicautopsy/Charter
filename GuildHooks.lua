@@ -31,9 +31,9 @@ function C:AddTooltipLines(tt, rec)
       if sug then tt:AddLine(MUTED .. "Public note suggests: alt of " .. self.DisplayName(sug.name) .. "|r", 1, 1, 1, true) end
     end
   end
-  local joined = self:FieldValue(rec, "joined")
+  local joined = self:JoinInfo(rec)
   local last = rec.rankHistory and rec.rankHistory[#rec.rankHistory]
-  local line = joined and ("Joined " .. self.Date(joined)) or nil
+  local line = joined and ("Joined " .. self:JoinText(rec):gsub("^Before", "before")) or nil
   if last then
     line = (line and (line .. " · ") or "") .. (last.to or "?") .. " since " .. self.Date(last.t)
   end

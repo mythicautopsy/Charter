@@ -329,6 +329,7 @@ function C:ScanRoster()
   self.altsIndex = nil
   if not baseline then
     g.baselined = true
+    g.baselineAt = now
     self:BackfillJoins(g)
     self:Print("Saved your guild's roster (" .. #rows .. " members). Changes from now on go into the log.")
   end
@@ -480,4 +481,42 @@ function C:SetPrivateNote(rec, text)
   text = self.Clean(text, 200)
   self.db.privateNotes[rec.guid] = text ~= "" and text or nil
   self:Fire("ROSTER_UPDATED")
+end
+
+-- Join dates ------------------------------------------------------------------------
+-- When Charter first read the guild. Older installs didn't store it, so fall
+-- back to the earliest time any member was first seen.
+function C:BaselineAt(g)
+  g = g or self:Guild()
+  if not g then return nil end
+  if not g.baselineAt then
+    local first
+    for _, rec in pairs(g.members) do
+      if rec.firstSeen and (not first or rec.firstSeen < first) then first = rec.firstSeen end
+    end
+    for _, rec in pairs(g.former) do
+      if rec.firstSeen and (not first or rec.firstSeen < first) then first = rec.firstSeen end
+    end
+    g.baselineAt = first
+  end
+  return g.baselineAt
+end
+
+-- Returns the join time and whether it is only an upper bound. Members who were
+-- already in the guild at the first scan, with no known date, "joined before"
+-- that scan.
+function C:JoinInfo(rec)
+  local j = self:FieldValue(rec, "joined")
+  if j then return j, false end
+  local base = self:BaselineAt()
+  if base and rec.firstSeen and rec.firstSeen <= base + 600 then return base, true end
+  return nil, false
+end
+
+-- "5 Nov 2026", "Before 27 Nov 2026" or "unknown".
+function C:JoinText(rec, short)
+  local t, before = self:JoinInfo(rec)
+  if not t then return short and "" or "unknown" end
+  if short then return (before and "<" or "") .. date("%d %b", t) end
+  return (before and "Before " or "") .. self.Date(t)
 end

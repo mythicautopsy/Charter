@@ -124,6 +124,13 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Send queue: burst 4, then one message per 1.2 s; messages over 240 bytes
   are split (F/M/L parts).
 
+## Join dates
+- The game's guild event log holds only the last 100 events; in The Monsoon
+  Brigade (301 members) that is about two days. No API gives older join
+  dates, so first-scan members show "Before <first scan>" (g.baselineAt,
+  else the earliest firstSeen). Forever launched 4 Nov 2026, so the real
+  date lies between. The guild has no other record of join dates.
+
 ## Planned (after 0.3.0)
 - Discord names for everyone (0.4.0). Server nicknames don't match character
   names, so links come from players: TMB Bot `/link <character>` command,
@@ -131,11 +138,16 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   character name and the Discord account). An officer runs an export
   command in Discord and pastes it into Charter (Guild tab, "Import Discord
   list"); Charter fills the discord field for matched characters and syncs
-  it. A player's own profile entry wins over the import.
+  it. A player's own profile entry wins over the import. Accepted
+  applications also carry a date, so the same import can set join dates for
+  members who joined through the form.
 - From the proposal: ban list with alts, promotion/inactivity rules with a
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
+### 0.3.1 (not released yet)
+- "Before <first scan>" join dates for members who predate Charter.
+
 ### 0.3.0
 - Fixes after the first in-game probe: game officer notes read via the
   officer check (CanViewOfficerNote is missing on Forever); header shows
