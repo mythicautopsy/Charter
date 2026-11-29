@@ -124,6 +124,17 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Send queue: burst 4, then one message per 1.2 s; messages over 240 bytes
   are split (F/M/L parts).
 
+## Planned (after 0.2.0)
+- Discord names for everyone (0.3.0). Server nicknames don't match character
+  names, so links come from players: TMB Bot `/link <character>` command,
+  plus automatic links from guild applications (they already carry the
+  character name and the Discord account). An officer runs an export
+  command in Discord and pastes it into Charter (Guild tab, "Import Discord
+  list"); Charter fills the discord field for matched characters and syncs
+  it. A player's own profile entry wins over the import.
+- From the proposal: ban list with alts, promotion/inactivity rules with a
+  macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
+
 ## Changes
 ### 0.2.0
 - Fixes after first in-game probe: game officer notes read via the officer
