@@ -10,8 +10,10 @@ synced between guildmates over the guild addon channel. Beta.
 - `Charter.toc`, `Core.lua` (CharterDB, events, slash), `Util.lua` (names,
   time, text, secret values), `Roster.lua` (scan, diff, log, event-log
   backfill), `Comm.lua` (paced send queue, split/join), `Sync.lua` (shared
-  fields, digest/push, permissions), `Probe.lua` (`/charter probe`),
-  `UI.lua`, `UIRoster.lua`, `UILog.lua`, `UISettings.lua`.
+  fields, digest/push, permissions, officer log sync), `Professions.lua`,
+  `LFG.lua`, `Probe.lua` (`/charter probe`), `UI.lua`, `UIRoster.lua`
+  (roster, member card, prompts), `UILog.lua`, `UISettings.lua`,
+  `GuildHooks.lua` (game guild window tooltip, right-click menu, button).
 - `Charter-summary.md` — design notes, Forever findings, open assumptions and
   a per-version change log. **Read it before touching roster, sync or name
   handling**, and add a `Changes` entry for every version.
@@ -19,7 +21,9 @@ synced between guildmates over the guild addon channel. Beta.
 ## SavedVariables `CharterDB`
 - `settings`: officerRankMax (1), inactiveDays (30), milestoneLevel (60),
   windowScale, syncEnabled, debug.
-- `guilds[guildKey]`: members[guid], former[guid], log, baselined, lastScan.
+- `guilds[guildKey]`: members[guid], former[guid], log, baselined, lastScan,
+  guildRec (shared guild settings, e.g. officerRanks).
+- `privateNotes[guid]` (never shared), `window` (position, height).
 - `myChars[guid]` (characters on this account), `accountMain[guildKey]`,
   `probe` (last `/charter probe` report).
 
@@ -29,7 +33,9 @@ synced between guildmates over the guild addon channel. Beta.
   complete reads.
 - Forever names are two-part ("First Surname"). Never split on "-"; only strip
   a trailing "-Realm" that matches the player's own realm.
-- Officer notes only travel on the OFFICER addon channel.
+- Officer notes and the change log only travel on the OFFICER addon channel.
+  Private notes are never sent.
+- Alt links from public notes are suggestions only; an officer confirms.
 - Manual join dates always beat automatic ones; between automatic dates the
   earlier wins; otherwise the newest edit wins.
 - No libraries for now. Events (Raid-Helper import) are deferred.

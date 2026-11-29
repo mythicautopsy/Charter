@@ -71,6 +71,23 @@ function C:RunProbe()
     add("In instance: " .. show(inInstance) .. " (" .. show(instanceType) .. ")")
   end
 
+  -- 0.2.0 checks
+  add("Guild window: " .. self:GuildWindowReport())
+  add("Professions API: GetProfessions=" .. tostring(GetProfessions ~= nil)
+    .. " GetSkillLineInfo=" .. tostring(GetSkillLineInfo ~= nil))
+  local okProf, prof = pcall(self.ReadMyProfessions, self)
+  add("My professions read: " .. (okProf and show(prof) or ("error " .. tostring(prof))))
+  local lfgApi = {}
+  for _, fn in ipairs({ "GetActiveEntryInfo", "GetSearchResults", "GetSearchResultInfo", "GetActivityInfoTable", "Search" }) do
+    lfgApi[#lfgApi + 1] = fn .. "=" .. tostring(C_LFGList ~= nil and C_LFGList[fn] ~= nil)
+  end
+  add("LFG API: C_LFGList=" .. tostring(C_LFGList ~= nil) .. " " .. table.concat(lfgApi, " "))
+  local okL, listing = pcall(self.ReadMyListing, self)
+  add("My LFG listing: " .. (okL and show(listing) or ("error " .. tostring(listing))))
+  local seen = 0
+  for _ in pairs(self.lfgSeen or {}) do seen = seen + 1 end
+  add("Guildmates noticed in LFG search results this session: " .. seen)
+
   self.db.probe = { t = self.Now(), version = self.VERSION, lines = out }
   self:Print("Probe report (also saved to SavedVariables/Charter.lua under 'probe'):")
   for _, line in ipairs(out) do

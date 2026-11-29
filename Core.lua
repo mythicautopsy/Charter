@@ -1,7 +1,7 @@
 -- Charter: core setup, saved data, events and slash commands.
 local ADDON, C = ...
 
-C.VERSION = "0.1.0"
+C.VERSION = "0.2.0"
 C.PREFIX = "Charter"
 C.LOG_CAP = 1500
 
@@ -9,8 +9,10 @@ local DEFAULTS = {
   schema = 1,
   guilds = {},
   myChars = {},          -- [guid] = { name, guildKey, class, level, seen }
+  privateNotes = {},     -- [guid] = text, never shared
+  window = {},           -- saved position and height
   settings = {
-    officerRankMax = 1,  -- ranks 0..N count as officers for incoming sync checks
+    officerRankMax = 1,  -- fallback until the Guild Master's setting arrives by sync
     inactiveDays = 30,
     milestoneLevel = 60,
     windowScale = 1,
@@ -97,13 +99,15 @@ function C:Guild()
       name = key,
       members = {},   -- [guid] = record
       former = {},    -- [guid] = record (with leftAt)
-      log = {},       -- newest last
+      log = {},       -- oldest first
       baselined = false,
       lastScan = 0,
       syncHash = nil,
     }
     self.db.guilds[key] = g
   end
+  -- guild-wide shared settings travel like a member record
+  if not g.guildRec then g.guildRec = { guid = "guild", f = {} } end
   return g
 end
 

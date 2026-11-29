@@ -1,7 +1,8 @@
 # Charter – design notes
 
-Status: written 28 Nov 2026, **never loaded in game yet**. First step is
-`/charter probe` on the Forever client.
+Status: 0.1.0 released as beta 28 Nov 2026; 0.2.0 written 29 Nov 2026.
+**Neither has been loaded in game yet.** First step is `/charter probe` on
+the Forever client.
 
 ## What it is
 One window for the whole guild. Players get a roster, member cards, a profile
@@ -43,9 +44,42 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 4. `C_GuildInfo.IsGuildOfficer` or `CanViewOfficerNote` identifies officers.
 5. Addon messages to GUILD and OFFICER work in the open world.
 
+6. Which guild window Forever uses: the modern Guild & Communities window
+   (CommunitiesFrame, member list ScrollBox, GetMemberInfo) or the classic
+   Guild tab (GuildFrameButtonN with .guildIndex). Both are hooked.
+7. Menu.ModifyMenu tags for guild members: MENU_UNIT_COMMUNITIES_GUILD_MEMBER,
+   MENU_UNIT_GUILD, MENU_UNIT_GUILD_OFFLINE. Unverified on Forever.
+8. Professions: GetProfessions/GetProfessionInfo, else GetSkillLineInfo with
+   English profession names.
+9. LFG: C_LFGList.GetActiveEntryInfo for our own listing; search results give
+   only the leader's name, so only guildmates leading a listing are noticed.
+
+## Guild tab integration
+- Tooltip lines are added after the game's own (HookScript OnEnter), never
+  replacing anything. Classic rows get a tooltip from Charter.
+- Right-click entries via Menu.ModifyMenu; no taint-prone dropdown code.
+
+## Notes
+- onote (officers, OFFICER channel), gnote (officers write, GUILD channel),
+  private notes in CharterDB.privateNotes (never sent).
+- The game's public note (rec.pnote) and officer note (rec.gameONote, only
+  when CanViewOfficerNote) are read-only copies refreshed on each scan.
+
+## Alts
+- Links: players via "Make my main" (account-wide), officers via Set main.
+- Suggestions: an unlinked character whose public note contains "alt" and a
+  guildmate's full name (or a unique first name) gets a suggested main;
+  officers confirm. Never automatic.
+- Player-level activity: PlayerLastOnline = newest of main + alts.
+
 ## Sync design
 - Shared fields per member: joined (j), main (m), discord (d), role (r),
-  plays (z) on GUILD; onote (o) on OFFICER. Each stored as { v, t, by }.
+  plays (z), gnote (g), prof (p), lfg (l) on GUILD; onote (o) on OFFICER.
+  Guild settings record ("guild"): officerRanks (k), Guild Master only.
+  Each stored as { v, t, by }.
+- Officer log: scope "log" on OFFICER; digest = hash of entry ids (kind |
+  guid | text) from the last 30 days; push sends up to 150 entries. Merge
+  keeps one entry per id within 3 days, earliest time wins.
 - On login (15 s after the first roster read) a client sends a digest per
   scope. Anyone whose digest differs answers with theirs, and both push
   their records after a random 2–8 s wait (skipped if someone pushed in the
@@ -58,6 +92,13 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   are split (F/M/L parts).
 
 ## Changes
+### 0.2.0
+- Guild tab tooltip, right-click menu and button; guild and private notes;
+  public and game officer notes shown; professions; LFG status; grouped
+  alts; Unlinked filter and public-note alt suggestions; player-level
+  activity; GM-set officer ranks; officer log sync; saved window position
+  and height; newer-version notice; more probe checks.
+
 ### 0.1.0
 - First version: roster, member card, profiles, account main/alt linking,
   officer log, officer notes, join dates, exports, sync, probe.

@@ -216,7 +216,7 @@ function UI.ShowExport(title, text)
     local well = UI.Box(export, col.well)
     well:SetPoint("TOPLEFT", 16, -56)
     well:SetPoint("BOTTOMRIGHT", -16, 52)
-    local scroll = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
+    local scroll = CreateFrame("ScrollFrame", "CharterExportScroll", well, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 8, -8)
     scroll:SetPoint("BOTTOMRIGHT", -28, 8)
     local e = CreateFrame("EditBox", nil, scroll)
@@ -242,6 +242,7 @@ end
 
 -- Main window ---------------------------------------------------------------------
 local W, H = 900, 560
+local MIN_H, MAX_H = 480, 1000
 local win
 
 local TABS = {
@@ -262,15 +263,53 @@ function C:BuildWindow()
   if win then return win end
   win = UI.Box(UIParent, col.bg)
   _G.CharterFrame = win
-  win:SetSize(W, H)
-  win:SetPoint("CENTER")
+  local saved = self.db.window
+  win:SetSize(W, math.max(MIN_H, math.min(MAX_H, saved.h or H)))
+  if saved.point then
+    win:SetPoint(saved.point, UIParent, saved.relPoint or saved.point, saved.x or 0, saved.y or 0)
+  else
+    win:SetPoint("CENTER")
+  end
   win:SetFrameStrata("HIGH")
   win:SetClampedToScreen(true)
   win:SetMovable(true)
+  win:SetResizable(true)
+  if win.SetResizeBounds then win:SetResizeBounds(W, MIN_H, W, MAX_H) end
   win:EnableMouse(true)
   win:RegisterForDrag("LeftButton")
+  local function savePosition()
+    local point, _, relPoint, x, y = win:GetPoint(1)
+    saved.point, saved.relPoint, saved.x, saved.y = point, relPoint, x, y
+    saved.h = win:GetHeight()
+  end
   win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  win:SetScript("OnDragStop", function()
+    win:StopMovingOrSizing()
+    savePosition()
+  end)
+
+  -- drag the bottom-right corner to make the window taller or shorter
+  local grip = CreateFrame("Button", nil, win)
+  grip:SetSize(16, 16)
+  grip:SetPoint("BOTTOMRIGHT", -2, 2)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetScript("OnMouseDown", function() win:StartSizing("BOTTOMRIGHT") end)
+  grip:SetScript("OnMouseUp", function()
+    win:StopMovingOrSizing()
+    win:SetWidth(W)
+    savePosition()
+    C:RefreshWindow()
+  end)
+  win:SetScript("OnSizeChanged", function()
+    if win.sizeRefresh then return end
+    win.sizeRefresh = true
+    C_Timer.After(0.05, function()
+      win.sizeRefresh = false
+      C:RefreshWindow()
+    end)
+  end)
   win:SetScale(self.db.settings.windowScale or 1)
   win:Hide()
   tinsert(UISpecialFrames, "CharterFrame")
@@ -374,7 +413,10 @@ function C:RefreshHeader()
       if rec.online then online = online + 1 end
       if rec.charterSeen and rec.charterSeen > weekAgo then users = users + 1 end
     end
-    win.guildInfo:SetText(total .. " members · " .. online .. " online · " .. users .. " others using Charter")
+    local lfg = self:LFGCount()
+    win.guildInfo:SetText(total .. " members · " .. online .. " online"
+      .. (lfg > 0 and (" · |cff6fa8ff" .. lfg .. " in LFG|r") or "")
+      .. " · " .. users .. " others using Charter")
     win.syncText:SetText("Last scan " .. self.Ago(g.lastScan) .. (self:QueueLength() > 0 and " · syncing" or ""))
   else
     win.guildInfo:SetText("Join a guild to use Charter")
@@ -414,3 +456,4 @@ end
 
 C:Listen("ROSTER_UPDATED", function() C:RefreshWindow() end)
 C:Listen("LOG_ADDED", function() C:RefreshWindow() end)
+C:Listen("LFG_UPDATED", function() C:RefreshWindow() end)

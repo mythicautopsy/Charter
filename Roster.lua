@@ -39,6 +39,36 @@ C:Listen("LOGIN", function()
 end)
 
 -- Log ------------------------------------------------------------------------------
+-- Same event seen by two officers' clients gets the same id, so synced logs
+-- don't show it twice.
+function C.LogId(e)
+  return (e.kind or "") .. "|" .. (e.guid or "") .. "|" .. (e.text or "")
+end
+
+-- Add an entry unless the same event is already there (within 3 days).
+-- Returns true if the log changed.
+function C:MergeLogEntry(g, entry)
+  entry.id = entry.id or self.LogId(entry)
+  for i = #g.log, 1, -1 do
+    local e = g.log[i]
+    e.id = e.id or self.LogId(e)
+    if e.id == entry.id and math.abs((e.t or 0) - (entry.t or 0)) < 3 * 86400 then
+      local changed = false
+      if entry.t < e.t then e.t = entry.t; changed = true end
+      if entry.by and not e.by then e.by = entry.by; changed = true end
+      return changed
+    end
+  end
+  table.insert(g.log, entry)
+  -- keep oldest first; synced entries can arrive out of order
+  local n = #g.log
+  if n > 1 and g.log[n - 1].t > entry.t then
+    table.sort(g.log, function(a, b) return (a.t or 0) < (b.t or 0) end)
+  end
+  while #g.log > self.LOG_CAP do table.remove(g.log, 1) end
+  return true
+end
+
 function C:AddLog(g, kind, rec, text, by)
   local entry = {
     t = self.Now(),
@@ -49,9 +79,10 @@ function C:AddLog(g, kind, rec, text, by)
     text = text,
     by = by,
   }
-  table.insert(g.log, entry)
-  while #g.log > self.LOG_CAP do table.remove(g.log, 1) end
-  self:Fire("LOG_ADDED", entry)
+  if self:MergeLogEntry(g, entry) then
+    g.logHash = nil
+    self:Fire("LOG_ADDED", entry)
+  end
 end
 
 -- Event log (the server's short guild history) ---------------------------------------
@@ -150,8 +181,10 @@ function C:ReadRoster()
   local total = GetNumGuildMembers()
   if not total or self.IsSecret(total) or total == 0 then return nil end
   local rows = {}
+  local canOfficerNotes = CanViewOfficerNote and CanViewOfficerNote()
+  if self.IsSecret(canOfficerNotes) then canOfficerNotes = false end
   for i = 1, total do
-    local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(i)
+    local name, rankName, rankIndex, level, _, zone, note, officerNote, isOnline, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(i)
     if not name or not guid or self.IsSecret(name) or self.IsSecret(guid)
       or rankIndex == nil or self.IsSecret(rankIndex) or level == nil or self.IsSecret(level) then
       return nil
@@ -160,7 +193,11 @@ function C:ReadRoster()
     if self.IsSecret(isOnline) then isOnline = false end
     if self.IsSecret(class) then class = nil end
     if self.IsSecret(rankName) then rankName = nil end
+    if note == "" or self.IsSecret(note) then note = nil end
+    if officerNote == "" or self.IsSecret(officerNote) or not canOfficerNotes then officerNote = nil end
     rows[#rows + 1] = {
+      note = note,
+      officerNote = officerNote,
       name = name,
       guid = guid,
       rankIndex = rankIndex,
@@ -251,6 +288,8 @@ function C:ScanRoster()
     rec.rankName = e.rankName or rec.rankName
     rec.zone = e.zone
     rec.online = e.online
+    rec.pnote = e.note            -- the game's public note (read only)
+    rec.gameONote = e.officerNote -- the game's officer note, only if we may see it
     if e.lastOnline then rec.lastOnline = e.lastOnline end
     rec.missing = 0
 
@@ -285,6 +324,8 @@ function C:ScanRoster()
   g.lastScan = now
   g.memberCount = #rows
   g.hashCache = nil
+  self.suggestCache = nil
+  self.altsIndex = nil
   if not baseline then
     g.baselined = true
     self:BackfillJoins(g)
@@ -311,18 +352,25 @@ function C:MainOf(rec)
   return nil
 end
 
--- All members whose main is `rec`.
+-- All members whose main is `rec`. Built once and reused until links change.
 function C:AltsOf(rec)
   local g = self:Guild()
-  local out = {}
-  if not g or not rec then return out end
-  for _, other in pairs(g.members) do
-    if other ~= rec and other.f and other.f.main and other.f.main.v == rec.guid then
-      table.insert(out, other)
+  if not g or not rec then return {} end
+  if not self.altsIndex or self.altsIndexGuild ~= g then
+    local index = {}
+    for _, other in pairs(g.members) do
+      local m = other.f and other.f.main and other.f.main.v
+      if m and m ~= "" and m ~= other.guid and g.members[m] then
+        index[m] = index[m] or {}
+        table.insert(index[m], other)
+      end
     end
+    for _, list in pairs(index) do
+      table.sort(list, function(a, b) return (a.level or 0) > (b.level or 0) end)
+    end
+    self.altsIndex, self.altsIndexGuild = index, g
   end
-  table.sort(out, function(a, b) return (a.level or 0) > (b.level or 0) end)
-  return out
+  return self.altsIndex[rec.guid] or {}
 end
 
 function C:IsMain(rec)
@@ -342,4 +390,93 @@ end
 
 function C:IsMine(rec)
   return rec and self.db.myChars[rec.guid] ~= nil and true or false
+end
+
+-- Players (a main plus its alts) ---------------------------------------------------
+function C:PlayerOf(rec)
+  return self:MainOf(rec) or rec
+end
+
+-- All characters of the player who owns rec, main first.
+function C:PlayerChars(rec)
+  local main = self:PlayerOf(rec)
+  local list = { main }
+  for _, a in ipairs(self:AltsOf(main)) do table.insert(list, a) end
+  return list
+end
+
+-- Most recent time any of the player's characters was online.
+function C:PlayerLastOnline(rec)
+  local best = 0
+  for _, c in ipairs(self:PlayerChars(rec)) do
+    if c.online then return self.Now(), c end
+    if (c.lastOnline or 0) > best then best = c.lastOnline end
+  end
+  return best
+end
+
+-- Online character of the player, if any.
+function C:PlayerOnlineChar(rec)
+  for _, c in ipairs(self:PlayerChars(rec)) do
+    if c.online then return c end
+  end
+  return nil
+end
+
+-- Not linked to anything yet: no main set and no alts pointing at it.
+function C:IsUnlinked(rec)
+  return self:FieldValue(rec, "main") == nil and #self:AltsOf(rec) == 0
+end
+
+-- Suggest a main from the game's public note ("Alt of Kaelen", "Kaelen's alt").
+-- Only for unlinked characters; officers confirm suggestions by hand.
+function C:SuggestMain(rec)
+  if not rec or not rec.pnote then return nil end
+  if self:FieldValue(rec, "main") ~= nil then return nil end
+  local g = self:Guild()
+  if not g then return nil end
+  self.suggestCache = self.suggestCache or {}
+  local cached = self.suggestCache[rec.guid]
+  if cached ~= nil then return cached or nil end
+  local note = rec.pnote:lower()
+  local result = false
+  if note:find("alt", 1, true) then
+    local own = self.NameKey(rec.name)
+    local ownFirst = own:match("^(%S+)")
+    local firstMatches = {}
+    for _, m in pairs(g.members) do
+      if m ~= rec then
+        local full = self.NameKey(m.name)
+        local first = full:match("^(%S+)")
+        if #full >= 3 and note:find(full, 1, true) then
+          result = self:PlayerOf(m)
+          break
+        end
+        if first and #first >= 3 and first ~= ownFirst and note:find("%f[%w]" .. first:gsub("%p", "%%%0") .. "%f[%W]") then
+          firstMatches[self:PlayerOf(m).guid] = self:PlayerOf(m)
+        end
+      end
+    end
+    if not result then
+      local only, count = nil, 0
+      for _, m in pairs(firstMatches) do only = m; count = count + 1 end
+      if count == 1 then result = only end
+    end
+    if result == rec then result = false end
+  end
+  self.suggestCache[rec.guid] = result
+  return result or nil
+end
+
+function C:PrivateNote(rec)
+  local n = rec and self.db.privateNotes[rec.guid]
+  if n == "" then return nil end
+  return n
+end
+
+function C:SetPrivateNote(rec, text)
+  if not rec then return end
+  text = self.Clean(text, 200)
+  self.db.privateNotes[rec.guid] = text ~= "" and text or nil
+  self:Fire("ROSTER_UPDATED")
 end

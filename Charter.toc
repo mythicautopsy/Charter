@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Charter
-## Notes: Guild roster, alts, join and rank history, and an officer change log, synced between guildmates.
+## Notes: Guild roster, alts, notes, professions, LFG status, join and rank history, and an officer change log, synced between guildmates.
 ## Author: mythicautopsy - The Monsoon Brigade @ Alliance PVE
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariables: CharterDB
 ## X-Category: Guild
 ## X-Website: https://github.com/mythicautopsy/Charter
@@ -16,8 +16,11 @@ Util.lua
 Roster.lua
 Comm.lua
 Sync.lua
+Professions.lua
+LFG.lua
 Probe.lua
 UI.lua
 UIRoster.lua
 UILog.lua
 UISettings.lua
+GuildHooks.lua

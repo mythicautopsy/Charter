@@ -53,8 +53,11 @@ local function build(p)
   title:SetPoint("TOPLEFT", 24, -20)
   title:SetText("Settings")
 
-  row(p, -60, "Officer ranks", "Ranks from the top down to this number count as officers when Charter checks who changed join dates or officer notes. 0 is the Guild Master, 1 the rank below, and so on. Only officers can change this.")
-  p.officer = stepper(p, -60, function() return s.officerRankMax end, function(v) s.officerRankMax = v end, 0, 9)
+  row(p, -60, "Officer ranks", "Ranks from the top down to this number count as officers when Charter checks who changed join dates or notes. 0 is the Guild Master, 1 the rank below, and so on. Set by the Guild Master and shared with everyone running Charter.")
+  p.officer = stepper(p, -60, function() return C:OfficerRankMax() end, function(v)
+    local g = C:Guild()
+    if g then C:EditField(g.guildRec, "officerRanks", v) end
+  end, 0, 9)
 
   row(p, -130, "Inactive after (days)", "Members offline this long count as inactive, and are logged as returning when they come back.")
   p.inactive = stepper(p, -130, function() return s.inactiveDays end, function(v) s.inactiveDays = v end, 7, 180)
@@ -98,8 +101,8 @@ function C:ExportRoster()
   local g = self:Guild()
   if not g then return end
   local officer = self:IAmOfficer()
-  local header = "Name,Level,Class,Rank,Main,Joined,Last online,Discord,Role,Plays"
-  if officer then header = header .. ",Officer note" end
+  local header = "Name,Level,Class,Rank,Main,Joined,Last online,Discord,Role,Plays,Professions,Guild note,Public note"
+  if officer then header = header .. ",Officer note,Officer note (game)" end
   local lines = { header }
   local function q(v) return '"' .. tostring(v or ""):gsub('"', '""') .. '"' end
   local list = {}
@@ -115,17 +118,21 @@ function C:ExportRoster()
       joined and date("%Y-%m-%d", joined) or "",
       rec.online and "online" or (rec.lastOnline and date("%Y-%m-%d", rec.lastOnline) or ""),
       q(self:FieldValue(owner, "discord")), q(self:FieldValue(owner, "role")), q(self:FieldValue(owner, "plays")),
+      q(self:ProfessionText(rec, "; ")), q(self:FieldValue(rec, "gnote")), q(rec.pnote),
     }
-    if officer then table.insert(cells, q(self:FieldValue(rec, "onote"))) end
+    if officer then
+      table.insert(cells, q(self:FieldValue(rec, "onote")))
+      table.insert(cells, q(rec.gameONote))
+    end
     table.insert(lines, table.concat(cells, ","))
   end
   UI.ShowExport("Roster export", table.concat(lines, "\n"))
 end
 
 C:RegisterPage("settings", build, function(p)
-  local officer = C:IAmOfficer()
-  p.officer.minus:SetEnabled(officer)
-  p.officer.plus:SetEnabled(officer)
+  local gm = C:IAmGuildMaster()
+  p.officer.minus:SetEnabled(gm)
+  p.officer.plus:SetEnabled(gm)
   p.officer.paint()
   p.inactive.paint()
   p.sync.paint()

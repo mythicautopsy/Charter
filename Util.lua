@@ -110,3 +110,19 @@ function C.ClassHex(classFile)
   local r, g, b = C.ClassColor(classFile)
   return string.format("ff%02x%02x%02x", r * 255, g * 255, b * 255)
 end
+
+-- True if version string a is newer than b ("0.2.0" > "0.1.3").
+function C.VersionNewer(a, b)
+  if type(a) ~= "string" or type(b) ~= "string" then return false end
+  local function parts(v)
+    local out = {}
+    for n in v:gmatch("%d+") do out[#out + 1] = tonumber(n) end
+    return out
+  end
+  local pa, pb = parts(a), parts(b)
+  for i = 1, math.max(#pa, #pb) do
+    local x, y = pa[i] or 0, pb[i] or 0
+    if x ~= y then return x > y end
+  end
+  return false
+end

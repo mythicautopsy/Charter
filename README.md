@@ -6,24 +6,37 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 
 ## Features
 
+**In the game's Guild tab**
+- Hover a member to see Charter's details: main or alts, join date and rank, Discord name and role, professions, whether they're in the Looking For Group tool, and notes.
+- Right-click a member to open them in Charter or add notes.
+- A Charter button on the guild window.
+
 **For everyone**
-- A roster you can search by name, rank, zone or Discord name, with filters for online members, mains only and inactive members.
-- A member card with rank, join date, last seen, Discord name, role and usual play times.
+- A roster you can search by name, rank, zone, notes, Discord name or profession, with filters for online members, players in LFG, professions and inactive players.
+- Alts grouped under their main: one row per player, expandable to show their alts.
+- A member card with rank, join date, last seen, profile, professions, alts, notes and history.
 - Mains and alts. Mark one of your characters as your main and your other characters on the same account link to it automatically when you log in on them.
 - Your profile (Discord name, role, play times) is shared with your guildmates. Your alts use the same profile.
+- Your professions and skill levels are shared automatically.
+- See which guildmates are in the Looking For Group tool, and what they're looking for.
+- Private notes on anyone, which only you can see.
+- The game's public notes are shown and searchable.
 
 **For officers**
-- A change log: joins, rejoins, leaves (and who removed someone, when the game says), promotions and demotions, level 60s, returns from inactivity and name changes.
+- A change log shared between officers: joins, rejoins, leaves (and who removed someone, when the game says), promotions and demotions, level 60s, returns from inactivity and name changes.
 - Join dates and rank history for every member, filled in from the game's guild event log where possible.
-- Officer notes kept in Charter, shared only with officers.
-- Set a member's main, correct join dates, and export the roster or the log for Google Sheets or Excel.
+- Guild notes everyone can see, and officer notes shared only with officers. The game's own officer notes are shown too.
+- Set a member's main, correct join dates, and find unlinked characters. Charter suggests mains from public notes like "Alt of Kaelen" for you to confirm.
+- The Guild Master decides which ranks count as officers.
+- Export the roster or the log for Google Sheets or Excel.
 
 **How sharing works**
 - Data travels between guildmates running Charter over the game's guild addon channel. There are no external servers.
-- Officer notes only travel over the officer channel.
+- Officer notes and the change log only travel over the officer channel. Private notes never leave your computer.
 - The newest change wins. A join date an officer sets by hand is never overwritten by an automatic one.
 - WoW Forever doesn't allow addon messages inside instances, so Charter waits and catches up when you leave.
 - Charter only logs that someone left after two full roster reads agree, so a partial roster from the server can't create false departures.
+- Professions and LFG details come from guildmates who run Charter. Guildmates without it show up in LFG only when you search the Looking For Group tool and they lead a listing.
 
 ## Commands
 
@@ -33,7 +46,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - `/charter probe` - print what guild data the game gives addons (useful when something looks wrong)
 - `/charter debug` - toggle extra chat messages
 
-You can also open Charter from the addon button next to the minimap.
+You can also open Charter from the addon button next to the minimap, or the Charter button on the guild window.
 
 ## Install
 

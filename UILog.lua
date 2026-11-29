@@ -128,7 +128,7 @@ function C:RefreshLog()
   if g and #g.log == 0 then
     page.footer:SetText("Nothing yet. Changes appear here from your first scan onwards. Only officers see this tab.")
   else
-    page.footer:SetText(#items .. " entries · recorded by your client while it was online or at your next login · officers only")
+    page.footer:SetText(#items .. " entries · shared between officers running Charter (last 30 days) · officers only")
   end
 end
 

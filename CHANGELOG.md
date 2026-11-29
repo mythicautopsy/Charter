@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0
+
+- Guild tab: hovering a member in the game's guild window shows Charter's details (main or alts, join date, rank, profile, professions, LFG status and notes).
+- Guild tab: right-click a member for Open in Charter, your private note, and (officers) guild and officer notes and Set main.
+- A Charter button on the game's guild window.
+- Notes: guild notes (officers write them, everyone sees them) and private notes (only you), alongside officer notes.
+- The game's public notes are shown on member cards, in tooltips, in search and as an optional roster column. Officers also see the game's officer notes.
+- Professions and skill levels, shared by each player's own Charter, with a profession filter.
+- Looking For Group: guildmates' listings shown in the roster, card and tooltip, from Charter users and from LFG searches you run. New "In LFG" filter.
+- Alts are grouped under their main in the roster (click the Alts number to expand).
+- Officers: an "Unlinked" filter, and alt suggestions read from public notes like "Alt of Kaelen", confirmed with one click.
+- A player only counts as inactive if none of their characters has been online.
+- The Guild Master sets which ranks count as officers, and everyone running Charter uses the same setting.
+- The officer change log is shared between officers (last 30 days).
+- The window remembers where you put it, and its height can be changed from the bottom-right corner.
+- A one-time message when a guildmate is running a newer version of Charter.
+- `/charter probe` also reports the guild window type, the profession and LFG functions available.
+
 ## 0.1.0
 
 - First beta.
