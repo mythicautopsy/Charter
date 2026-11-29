@@ -242,12 +242,14 @@ end
 
 -- Main window ---------------------------------------------------------------------
 local W, H = 900, 560
-local MIN_H, MAX_H = 480, 1000
+local MIN_H, MAX_H = 540, 1000
 local win
 
 local TABS = {
   { key = "roster",   label = "Roster" },
+  { key = "chat",     label = "Chat" },
   { key = "log",      label = "Log",      officer = true },
+  { key = "guild",    label = "Guild" },
   { key = "settings", label = "Settings" },
 }
 
@@ -335,15 +337,14 @@ function C:BuildWindow()
   win.guildInfo = UI.Text(head, 11, col.muted)
   win.guildInfo:SetPoint("BOTTOMLEFT", crest, "BOTTOMRIGHT", 12, 1)
 
+  win.guildName:SetWidth(180)
+  win.guildInfo:SetWidth(200)
   win.tabs = {}
-  local prev
   for _, t in ipairs(TABS) do
-    local b = UI.Button(head, t.label, 84, 28, "chip")
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT", head, "LEFT", 300, 0) end
+    local b = UI.Button(head, t.label, 70, 28, "chip")
     b:SetScript("OnClick", function() C:ShowTab(t.key) end)
     b.def = t
     win.tabs[t.key] = b
-    prev = b
   end
 
   local close = CreateFrame("Button", nil, head, "UIPanelCloseButton")
@@ -425,13 +426,18 @@ function C:RefreshHeader()
   local me = g and g.members[UnitGUID("player") or ""]
   local rank = me and me.rankName or ""
   win.badge:SetText(self.DisplayName(UnitName("player")) .. (rank ~= "" and (" · " .. rank) or ""))
+  -- lay out the tabs this player can use, left to right
   local officer = self:IAmOfficer()
-  win.tabs.log:SetShown(officer)
-  win.tabs.settings:ClearAllPoints()
-  if officer then
-    win.tabs.settings:SetPoint("LEFT", win.tabs.log, "RIGHT", 6, 0)
-  else
-    win.tabs.settings:SetPoint("LEFT", win.tabs.roster, "RIGHT", 6, 0)
+  local prev
+  for _, t in ipairs(TABS) do
+    local b = win.tabs[t.key]
+    local show = officer or not t.officer
+    b:SetShown(show)
+    if show then
+      b:ClearAllPoints()
+      if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT", win.tabs.roster:GetParent(), "LEFT", 290, 0) end
+      prev = b
+    end
   end
 end
 

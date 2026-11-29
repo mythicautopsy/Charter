@@ -368,7 +368,7 @@ local function buildCard(parent)
   -- scrolling details
   local scroll = CreateFrame("ScrollFrame", "CharterCardScroll", c, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 16, -170)
-  scroll:SetPoint("BOTTOMRIGHT", -30, 84)
+  scroll:SetPoint("BOTTOMRIGHT", -30, 118)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(244, 10)
   scroll:SetScrollChild(child)
@@ -382,18 +382,28 @@ local function buildCard(parent)
 
   -- buttons: player row and officer row
   c.btnProfile = UI.Button(c, "Edit profile", 96, 26, "primary")
-  c.btnProfile:SetPoint("BOTTOMLEFT", 16, 46)
+  c.btnProfile:SetPoint("BOTTOMLEFT", 16, 80)
   c.btnMain = UI.Button(c, "Make my main", 92, 26)
   c.btnMain:SetPoint("LEFT", c.btnProfile, "RIGHT", 6, 0)
   c.btnNote = UI.Button(c, "My note", 62, 26)
   c.btnNote:SetPoint("LEFT", c.btnMain, "RIGHT", 6, 0)
 
   c.btnSetMain = UI.Button(c, "Set main", 86, 26)
-  c.btnSetMain:SetPoint("BOTTOMLEFT", 16, 12)
+  c.btnSetMain:SetPoint("BOTTOMLEFT", 16, 46)
   c.btnJoined = UI.Button(c, "Join date", 80, 26)
   c.btnJoined:SetPoint("LEFT", c.btnSetMain, "RIGHT", 6, 0)
   c.btnNotes = UI.Button(c, "Notes", 84, 26)
   c.btnNotes:SetPoint("LEFT", c.btnJoined, "RIGHT", 6, 0)
+
+  c.btnPromote = UI.Button(c, "Promote", 86, 26)
+  c.btnPromote:SetPoint("BOTTOMLEFT", 16, 12)
+  c.btnDemote = UI.Button(c, "Demote", 80, 26)
+  c.btnDemote:SetPoint("LEFT", c.btnPromote, "RIGHT", 6, 0)
+  c.btnRemove = UI.Button(c, "Remove", 84, 26)
+  c.btnRemove:SetPoint("LEFT", c.btnDemote, "RIGHT", 6, 0)
+  c.btnPromote.tip = "Promote one rank. The game checks your rank permissions."
+  c.btnDemote.tip = "Demote one rank. The game checks your rank permissions."
+  c.btnRemove.tip = "Remove from the guild (asks first)."
 
   c.btnMain.tip = "Mark this character as your main. Your other characters on this account link to it as alts when you log in on them."
   c.btnNote.tip = "A private note only you can see."
@@ -543,6 +553,13 @@ local function fillCard(rec)
     end
   end)
   c.btnJoined:SetScript("OnClick", function() C:PromptJoined(rec) end)
+  local isMe = rec.guid == me
+  c.btnPromote:SetShown(not isMe and C:CanGuildAction("promote"))
+  c.btnDemote:SetShown(not isMe and C:CanGuildAction("demote"))
+  c.btnRemove:SetShown(not isMe and C:CanGuildAction("remove"))
+  c.btnPromote:SetScript("OnClick", function() C:GuildAction("promote", rec.name) end)
+  c.btnDemote:SetScript("OnClick", function() C:GuildAction("demote", rec.name) end)
+  c.btnRemove:SetScript("OnClick", function() C:ConfirmRemove(rec) end)
   c.btnNotes:SetScript("OnClick", function() C:PromptNotes(rec) end)
 end
 

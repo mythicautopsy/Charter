@@ -16,7 +16,12 @@
 - The officer change log is shared between officers (last 30 days).
 - The window remembers where you put it, and its height can be changed from the bottom-right corner.
 - A one-time message when a guildmate is running a newer version of Charter.
-- `/charter probe` also reports the guild window type, the profession and LFG functions available.
+- Chat tab: guild chat, and officer chat for officers, with the message of the day on top.
+- Guild tab: message of the day and guild information (editable with permission), invite a player, members by rank, and a button to the game's own guild window.
+- Promote, Demote and Remove (asks first) on the member card, for ranks allowed to use them.
+- Option to open Charter instead of the game's guild window (guild key and guild button), plus a "Toggle Charter" key binding.
+- `/charter guild` opens the game's own guild window.
+- `/charter probe` also reports the guild window type, guild actions, and the profession and LFG functions available.
 
 ## 0.1.0
 

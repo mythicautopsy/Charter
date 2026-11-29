@@ -18,9 +18,12 @@ Comm.lua
 Sync.lua
 Professions.lua
 LFG.lua
+GuildActions.lua
 Probe.lua
 UI.lua
 UIRoster.lua
+UIChat.lua
 UILog.lua
+UIGuild.lua
 UISettings.lua
 GuildHooks.lua

@@ -13,14 +13,17 @@ synced between guildmates over the guild addon channel. Beta.
   fields, digest/push, permissions, officer log sync), `Professions.lua`,
   `LFG.lua`, `Probe.lua` (`/charter probe`), `UI.lua`, `UIRoster.lua`
   (roster, member card, prompts), `UILog.lua`, `UISettings.lua`,
-  `GuildHooks.lua` (game guild window tooltip, right-click menu, button).
+  `GuildHooks.lua` (game guild window tooltip, right-click menu, button),
+  `GuildActions.lua` (invite/promote/demote/remove, MOTD, guild info,
+  replacing the game's guild window, key binding), `UIChat.lua`,
+  `UIGuild.lua`, `Bindings.xml`.
 - `Charter-summary.md` — design notes, Forever findings, open assumptions and
   a per-version change log. **Read it before touching roster, sync or name
   handling**, and add a `Changes` entry for every version.
 
 ## SavedVariables `CharterDB`
 - `settings`: officerRankMax (1), inactiveDays (30), milestoneLevel (60),
-  windowScale, syncEnabled, debug.
+  windowScale, syncEnabled, replaceGuild (false), debug.
 - `guilds[guildKey]`: members[guid], former[guid], log, baselined, lastScan,
   guildRec (shared guild settings, e.g. officerRanks).
 - `privateNotes[guid]` (never shared), `window` (position, height).
@@ -42,5 +45,5 @@ synced between guildmates over the guild addon channel. Beta.
 - When something about Forever's API is uncertain, add it to
   `/charter probe` and ask me to test rather than guessing.
 
-## Slash: `/charter`, `/ch` — opens the window; probe, scan, sync, debug,
-reset, help.
+## Slash: `/charter`, `/ch` — opens the window; probe, scan, sync, guild,
+debug, reset, help. Key binding: CHARTER_TOGGLE.

@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="CHARTER_TOGGLE" header="CHARTER">
+        Charter_Toggle()
+    </Binding>
+</Bindings>

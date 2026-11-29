@@ -65,15 +65,18 @@ local function build(p)
   row(p, -190, "Share data with guildmates", "Sync profiles, alts and join dates with others running Charter. Officer notes only go to officers.")
   p.sync = toggle(p, -190, function() return s.syncEnabled end, function(v) s.syncEnabled = v end)
 
-  row(p, -250, "Debug messages", "Print extra details in chat. Useful when testing.")
-  p.debug = toggle(p, -250, function() return s.debug end, function(v) s.debug = v end)
+  row(p, -250, "Open Charter instead of the guild window", "The guild key (J) and the guild button open Charter. Use the Guild tab, or /charter guild, to reach the game's window. In combat the game's window opens as usual. You can also bind a key: Options > Keybindings > AddOns > Charter.")
+  p.replace = toggle(p, -250, function() return s.replaceGuild end, function(v) s.replaceGuild = v end)
+
+  row(p, -320, "Debug messages", "Print extra details in chat. Useful when testing.")
+  p.debug = toggle(p, -320, function() return s.debug end, function(v) s.debug = v end)
 
   local divider = UI.Divider(p)
-  divider:SetPoint("TOPLEFT", 24, -310)
-  divider:SetPoint("TOPRIGHT", -24, -310)
+  divider:SetPoint("TOPLEFT", 24, -370)
+  divider:SetPoint("TOPRIGHT", -24, -370)
 
   local syncNow = UI.Button(p, "Sync now", 110, 28, "primary")
-  syncNow:SetPoint("TOPLEFT", 24, -330)
+  syncNow:SetPoint("TOPLEFT", 24, -390)
   syncNow:SetScript("OnClick", function() C:StartSync(true) end)
 
   local scan = UI.Button(p, "Rescan roster", 120, 28)
@@ -136,6 +139,7 @@ C:RegisterPage("settings", build, function(p)
   p.officer.paint()
   p.inactive.paint()
   p.sync.paint()
+  p.replace.paint()
   p.debug.paint()
   local g = C:Guild()
   local users = 0

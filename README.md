@@ -11,6 +11,11 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - Right-click a member to open them in Charter or add notes.
 - A Charter button on the guild window.
 
+**Use it as your guild window**
+- Turn on "Open Charter instead of the guild window" in Settings and the guild key (J) opens Charter. Or bind your own key under Options > Keybindings > AddOns > Charter.
+- A Chat tab with guild chat (and officer chat for officers) and the message of the day.
+- A Guild tab with the message of the day, guild information, invites, members by rank, and a button to the game's own guild window for anything else.
+
 **For everyone**
 - A roster you can search by name, rank, zone, notes, Discord name or profession, with filters for online members, players in LFG, professions and inactive players.
 - Alts grouped under their main: one row per player, expandable to show their alts.
@@ -27,6 +32,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - Join dates and rank history for every member, filled in from the game's guild event log where possible.
 - Guild notes everyone can see, and officer notes shared only with officers. The game's own officer notes are shown too.
 - Set a member's main, correct join dates, and find unlinked characters. Charter suggests mains from public notes like "Alt of Kaelen" for you to confirm.
+- Promote, demote and remove members from their card, and edit the message of the day, if your rank allows it.
 - The Guild Master decides which ranks count as officers.
 - Export the roster or the log for Google Sheets or Excel.
 
@@ -43,6 +49,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - `/charter` or `/ch` - open or close the window
 - `/charter scan` - read the guild roster again now
 - `/charter sync` - ask guildmates running Charter for their data now
+- `/charter guild` - open the game's own guild window
 - `/charter probe` - print what guild data the game gives addons (useful when something looks wrong)
 - `/charter debug` - toggle extra chat messages
 

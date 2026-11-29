@@ -17,6 +17,7 @@ local DEFAULTS = {
     milestoneLevel = 60,
     windowScale = 1,
     syncEnabled = true,
+    replaceGuild = false, -- open Charter instead of the game's guild window
     debug = false,
   },
 }
@@ -149,6 +150,8 @@ local function slash(msg)
     C:Print("Roster scan requested.")
   elseif msg == "sync" then
     C:StartSync(true)
+  elseif msg == "guild" then
+    C:OpenGameGuildWindow()
   elseif msg == "debug" then
     C.db.settings.debug = not C.db.settings.debug
     C:Print("Debug messages " .. (C.db.settings.debug and "on" or "off") .. ".")
@@ -159,6 +162,7 @@ local function slash(msg)
     C:Print("/charter probe - report what guild data the client gives addons")
     C:Print("/charter scan - rescan the guild roster now")
     C:Print("/charter sync - ask guildmates for their data now")
+    C:Print("/charter guild - open the game's own guild window")
     C:Print("/charter debug - toggle debug messages")
   end
 end

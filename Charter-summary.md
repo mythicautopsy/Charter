@@ -59,6 +59,20 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   replacing anything. Classic rows get a tooltip from Charter.
 - Right-click entries via Menu.ModifyMenu; no taint-prone dropdown code.
 
+## Replacing the game's guild window
+- Optional (settings.replaceGuild, off by default). Post-hook on
+  ToggleGuildFrame: after the game opens its window, Charter closes it with
+  HideUIPanel and opens itself; pressing the key again closes Charter.
+  Skipped in combat to avoid blocked-action errors. OpenGameGuildWindow sets
+  allowGameGuild to bypass. Watch for taint reports from HideUIPanel.
+- Guild actions use C_GuildInfo.* if present, else the classic globals
+  (GuildInvite, GuildPromote, GuildDemote, GuildUninvite, GuildSetMOTD,
+  SetGuildInfoText). Remove may need a hardware event; it runs from a
+  confirmation popup click. Guild info editing may be blocked on Forever
+  like notes; Charter checks and says so.
+- Chat tab keeps this session's guild/officer messages only (not saved).
+- Left in the game's window: rank names and permissions, communities.
+
 ## Notes
 - onote (officers, OFFICER channel), gnote (officers write, GUILD channel),
   private notes in CharterDB.privateNotes (never sent).
@@ -97,7 +111,9 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   public and game officer notes shown; professions; LFG status; grouped
   alts; Unlinked filter and public-note alt suggestions; player-level
   activity; GM-set officer ranks; officer log sync; saved window position
-  and height; newer-version notice; more probe checks.
+  and height; newer-version notice; more probe checks; Chat tab; Guild tab
+  (MOTD, guild info, invite, ranks); promote/demote/remove; open Charter
+  instead of the game's guild window; key binding.
 
 ### 0.1.0
 - First version: roster, member card, profiles, account main/alt linking,
