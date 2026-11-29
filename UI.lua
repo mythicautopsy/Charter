@@ -425,7 +425,9 @@ function C:RefreshHeader()
   end
   local me = g and g.members[UnitGUID("player") or ""]
   local rank = me and me.rankName or ""
-  win.badge:SetText(self.DisplayName(UnitName("player")) .. (rank ~= "" and (" · " .. rank) or ""))
+  -- UnitName gives only the first name on Forever; the roster has the full name
+  local myName = me and me.name or UnitName("player")
+  win.badge:SetText(self.DisplayName(myName) .. (rank ~= "" and (" · " .. rank) or ""))
   -- lay out the tabs this player can use, left to right
   local officer = self:IAmOfficer()
   local prev

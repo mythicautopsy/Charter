@@ -25,6 +25,25 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   officer pastes an import string (from Raid-Helper's JSON or a TMB Bot
   command) and Charter shares it over the guild channel.
 
+## Confirmed in game (probe, 29 Nov 2026, 0.2.0)
+- Interface 16001, project 18. issecretvalue exists.
+- Guild key has no realm. Roster gives all members (301), offline included,
+  with GUIDs and two-part names, no realm suffix.
+- Guild event log exists (100 entries) with invites, joins and promotions,
+  actor in p1, target in p2.
+- C_GuildInfo.IsGuildOfficer works; CanViewOfficerNote and
+  CanEditOfficerNote do NOT exist (fall back to IsGuildOfficer).
+- UnitName("player") returns only the first name ("Cassie"); use the
+  roster record for the full name.
+- Guild window is the modern CommunitiesFrame; Menu.ModifyMenu exists; both
+  hooks attach. No classic GuildFrame.
+- Invite, promote, demote, remove, set MOTD and set guild info functions all
+  exist and report permission for an Officer.
+- GetProfessions/GetProfessionInfo work; GetSkillLineInfo does not exist.
+- C_LFGList with GetActiveEntryInfo, GetSearchResults, GetSearchResultInfo,
+  GetActivityInfoTable and Search exists.
+- Addon messages to GUILD send (result 0).
+
 ## Forever facts relied on
 - Modern Mainline API (12.1.5 family) with Midnight-style "secret values" in
   restricted states.
@@ -107,6 +126,9 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 
 ## Changes
 ### 0.2.0
+- Fixes after first in-game probe: game officer notes read via the officer
+  check (CanViewOfficerNote is missing on Forever); header shows the full
+  two-part name instead of UnitName's first name.
 - Guild tab tooltip, right-click menu and button; guild and private notes;
   public and game officer notes shown; professions; LFG status; grouped
   alts; Unlinked filter and public-note alt suggestions; player-level

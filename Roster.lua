@@ -181,8 +181,9 @@ function C:ReadRoster()
   local total = GetNumGuildMembers()
   if not total or self.IsSecret(total) or total == 0 then return nil end
   local rows = {}
+  -- Forever has no CanViewOfficerNote; fall back to the officer check
   local canOfficerNotes = CanViewOfficerNote and CanViewOfficerNote()
-  if self.IsSecret(canOfficerNotes) then canOfficerNotes = false end
+  if canOfficerNotes == nil or self.IsSecret(canOfficerNotes) then canOfficerNotes = self:IAmOfficer() end
   for i = 1, total do
     local name, rankName, rankIndex, level, _, zone, note, officerNote, isOnline, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(i)
     if not name or not guid or self.IsSecret(name) or self.IsSecret(guid)
