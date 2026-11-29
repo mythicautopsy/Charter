@@ -1,8 +1,8 @@
 # Charter – design notes
 
-Status: 0.1.0 released as beta 28 Nov 2026; 0.2.0 written 29 Nov 2026.
-**Neither has been loaded in game yet.** First step is `/charter probe` on
-the Forever client.
+Status: 0.1.0 beta (28 Nov 2026), 0.2.0 beta and 0.3.0 beta (29 Nov 2026)
+released. 0.2.0 was probed in game (see below); the 0.2.0-beta tag sits on an
+earlier commit, so 0.3.0 is the first release with the post-probe fixes.
 
 ## What it is
 One window for the whole guild. Players get a roster, member cards, a profile
@@ -124,8 +124,8 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Send queue: burst 4, then one message per 1.2 s; messages over 240 bytes
   are split (F/M/L parts).
 
-## Planned (after 0.2.0)
-- Discord names for everyone (0.3.0). Server nicknames don't match character
+## Planned (after 0.3.0)
+- Discord names for everyone (0.4.0). Server nicknames don't match character
   names, so links come from players: TMB Bot `/link <character>` command,
   plus automatic links from guild applications (they already carry the
   character name and the Discord account). An officer runs an export
@@ -136,10 +136,14 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
+### 0.3.0
+- Fixes after the first in-game probe: game officer notes read via the
+  officer check (CanViewOfficerNote is missing on Forever); header shows
+  the full two-part name instead of UnitName's first name.
+- Guild chat strip under the roster; reversible column sorting (LFG first
+  when sorting by last seen); taller default window.
+
 ### 0.2.0
-- Fixes after first in-game probe: game officer notes read via the officer
-  check (CanViewOfficerNote is missing on Forever); header shows the full
-  two-part name instead of UnitName's first name.
 - Guild tab tooltip, right-click menu and button; guild and private notes;
   public and game officer notes shown; professions; LFG status; grouped
   alts; Unlinked filter and public-note alt suggestions; player-level
