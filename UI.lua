@@ -241,7 +241,7 @@ function UI.ShowExport(title, text)
 end
 
 -- Main window ---------------------------------------------------------------------
-local W, H = 900, 560
+local W, H = 900, 660
 local MIN_H, MAX_H = 540, 1000
 local win
 

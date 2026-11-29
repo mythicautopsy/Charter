@@ -23,7 +23,7 @@ synced between guildmates over the guild addon channel. Beta.
 
 ## SavedVariables `CharterDB`
 - `settings`: officerRankMax (1), inactiveDays (30), milestoneLevel (60),
-  windowScale, syncEnabled, replaceGuild (false), debug.
+  windowScale, syncEnabled, replaceGuild (false), rosterChat (true), debug.
 - `guilds[guildKey]`: members[guid], former[guid], log, baselined, lastScan,
   guildRec (shared guild settings, e.g. officerRanks).
 - `privateNotes[guid]` (never shared), `window` (position, height).

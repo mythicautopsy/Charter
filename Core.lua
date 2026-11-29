@@ -18,6 +18,7 @@ local DEFAULTS = {
     windowScale = 1,
     syncEnabled = true,
     replaceGuild = false, -- open Charter instead of the game's guild window
+    rosterChat = true,    -- guild chat strip under the roster
     debug = false,
   },
 }

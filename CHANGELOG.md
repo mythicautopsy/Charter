@@ -16,6 +16,8 @@
 - The officer change log is shared between officers (last 30 days).
 - The window remembers where you put it, and its height can be changed from the bottom-right corner.
 - A one-time message when a guildmate is running a newer version of Charter.
+- Guild chat under the roster (toggle with the Chat button), so you can chat while browsing members.
+- Click a column header to sort by it; click again to reverse. Sorting by Zone / last seen puts players in LFG first, then online players.
 - Chat tab: guild chat, and officer chat for officers, with the message of the day on top.
 - Guild tab: message of the day and guild information (editable with permission), invite a player, members by rank, and a button to the game's own guild window.
 - Promote, Demote and Remove (asks first) on the member card, for ranks allowed to use them.

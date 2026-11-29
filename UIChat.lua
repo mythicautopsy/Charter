@@ -7,14 +7,15 @@ local HISTORY = 300
 C.chatLog = {}            -- this session's messages: { t, channel, sender, guid, text }
 
 local page
-local sendChannel = "GUILD"
+C.chatChannel = "GUILD"   -- where typed messages go (officers can switch)
+C.chatSinks = {}          -- message frames showing chat (Chat tab, roster strip)
 
 local COLORS = {
   GUILD   = { 0.25, 1.00, 0.25 },
   OFFICER = { 0.25, 0.75, 0.25 },
 }
 
-local function format(m)
+function C.ChatFormat(m)
   local c = COLORS[m.channel] or COLORS.GUILD
   local hex = string.format("ff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255)
   local g = C:Guild()
@@ -30,9 +31,59 @@ local function store(channel, text, sender, guid)
   local m = { t = time(), channel = channel, sender = sender or "?", guid = guid, text = text or "" }
   table.insert(C.chatLog, m)
   while #C.chatLog > HISTORY do table.remove(C.chatLog, 1) end
-  if page and page.messages and (channel == "GUILD" or C:IAmOfficer()) then
-    page.messages:AddMessage(format(m))
+  if channel == "GUILD" or C:IAmOfficer() then
+    for _, frame in ipairs(C.chatSinks) do frame:AddMessage(C.ChatFormat(m)) end
   end
+end
+
+-- Register a ScrollingMessageFrame to receive chat, filled with this session's history.
+function C:AddChatSink(frame)
+  table.insert(C.chatSinks, frame)
+  for _, m in ipairs(C.chatLog) do
+    if m.channel == "GUILD" or C:IAmOfficer() then frame:AddMessage(C.ChatFormat(m)) end
+  end
+end
+
+-- A small chat panel (messages, channel switch, input) for other pages.
+function C:BuildChatPanel(parent)
+  local box = UI.Box(parent, col.well)
+  local msgs = CreateFrame("ScrollingMessageFrame", nil, box)
+  msgs:SetPoint("TOPLEFT", 8, -6)
+  msgs:SetPoint("BOTTOMRIGHT", -8, 34)
+  msgs:SetFontObject(ChatFontNormal)
+  msgs:SetJustifyH("LEFT")
+  msgs:SetFading(false)
+  msgs:SetMaxLines(HISTORY)
+  msgs:SetHyperlinksEnabled(true)
+  msgs:EnableMouseWheel(true)
+  msgs:SetScript("OnMouseWheel", function(self, delta)
+    if delta > 0 then self:ScrollUp() else self:ScrollDown() end
+  end)
+  C:AddChatSink(msgs)
+  box.channel = UI.Button(box, "Guild", 64, 24, "chip")
+  box.channel:SetPoint("BOTTOMLEFT", 6, 6)
+  box.channel.tip = "Officers: click to switch between guild and officer chat."
+  box.channel:SetScript("OnClick", function()
+    if not C:IAmOfficer() then return end
+    C.chatChannel = (C.chatChannel == "GUILD") and "OFFICER" or "GUILD"
+    C:RefreshChat()
+    C:RefreshRoster()
+  end)
+  box.input = UI.EditBox(box, 200, 24)
+  box.input:SetPoint("LEFT", box.channel, "RIGHT", 6, 0)
+  box.input:SetPoint("RIGHT", box, "RIGHT", -6, 0)
+  box.input.placeholder:SetText("Message the guild and press Enter")
+  box.input.edit:SetMaxLetters(255)
+  box.input.edit:SetScript("OnEnterPressed", function(self)
+    C:SendGuildChat(self:GetText())
+    self:SetText("")
+  end)
+  function box:Refresh()
+    if not C:IAmOfficer() then C.chatChannel = "GUILD" end
+    self.channel.text:SetText(C.chatChannel == "OFFICER" and "Officer" or "Guild")
+    UI.SetActive(self.channel, C.chatChannel == "OFFICER")
+  end
+  return box
 end
 
 C:On("CHAT_MSG_GUILD", function(_, text, sender, _, _, _, _, _, _, _, _, _, guid)
@@ -42,7 +93,7 @@ C:On("CHAT_MSG_OFFICER", function(_, text, sender, _, _, _, _, _, _, _, _, _, gu
   store("OFFICER", text, sender, guid)
 end)
 
-local function send(text)
+function C:SendGuildChat(text)
   text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if text == "" then return end
   local fn = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
@@ -50,7 +101,7 @@ local function send(text)
     C:Print("This client doesn't let addons send chat.")
     return
   end
-  local ok, err = pcall(fn, text, sendChannel)
+  local ok, err = pcall(fn, text, C.chatChannel)
   if not ok then C:Print("Couldn't send: " .. tostring(err)) end
 end
 
@@ -93,9 +144,7 @@ local function build(p)
     if delta > 0 then self:ScrollUp() else self:ScrollDown() end
   end)
   p.messages = msgs
-  for _, m in ipairs(C.chatLog) do
-    if m.channel == "GUILD" or C:IAmOfficer() then msgs:AddMessage(format(m)) end
-  end
+  C:AddChatSink(msgs)
 
   -- input
   p.channelBtn = UI.Button(p, "Guild", 80, 28, "chip")
@@ -103,8 +152,9 @@ local function build(p)
   p.channelBtn.tip = "Officers: click to switch between guild and officer chat."
   p.channelBtn:SetScript("OnClick", function()
     if not C:IAmOfficer() then return end
-    sendChannel = (sendChannel == "GUILD") and "OFFICER" or "GUILD"
+    C.chatChannel = (C.chatChannel == "GUILD") and "OFFICER" or "GUILD"
     C:RefreshChat()
+    C:RefreshRoster()
   end)
 
   local input = UI.EditBox(p, 600, 28)
@@ -113,7 +163,7 @@ local function build(p)
   input.placeholder:SetText("Type a message and press Enter")
   input.edit:SetMaxLetters(255)
   input.edit:SetScript("OnEnterPressed", function(self)
-    send(self:GetText())
+    C:SendGuildChat(self:GetText())
     self:SetText("")
   end)
   p.input = input
@@ -121,7 +171,7 @@ local function build(p)
   local sendBtn = UI.Button(p, "Send", 88, 28, "primary")
   sendBtn:SetPoint("BOTTOMRIGHT", -16, 14)
   sendBtn:SetScript("OnClick", function()
-    send(input.edit:GetText())
+    C:SendGuildChat(input.edit:GetText())
     input.edit:SetText("")
   end)
 
@@ -133,9 +183,9 @@ function C:RefreshChat()
   local motd = self:GetMOTD()
   page.motd:SetText(motd ~= "" and motd or "|cff8d93a0No message of the day.|r")
   page.motdEdit:SetShown(self:CanEditMOTD())
-  if not self:IAmOfficer() then sendChannel = "GUILD" end
-  page.channelBtn.text:SetText(sendChannel == "OFFICER" and "Officer" or "Guild")
-  UI.SetActive(page.channelBtn, sendChannel == "OFFICER")
+  if not self:IAmOfficer() then C.chatChannel = "GUILD" end
+  page.channelBtn.text:SetText(C.chatChannel == "OFFICER" and "Officer" or "Guild")
+  UI.SetActive(page.channelBtn, C.chatChannel == "OFFICER")
 end
 
 C:RegisterPage("chat", build, function() C:RefreshChat() end)

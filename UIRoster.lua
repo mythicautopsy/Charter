@@ -5,6 +5,7 @@ local col = UI.colors
 
 local ROW_H = 24
 local LIST_W = 574
+local CHAT_H = 150
 local COLS = {
   { key = "name",   label = "Name",             x = 12,  w = 186 },
   { key = "level",  label = "Lvl",              x = 202, w = 34 },
@@ -17,7 +18,7 @@ local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 
 local state = {
   search = "", online = false, lfg = false, group = true, inactive = false, unlinked = false,
-  notes = false, prof = nil, sort = "seen", offset = 0, selected = nil, expanded = {},
+  notes = false, prof = nil, sort = "seen", desc = false, offset = 0, selected = nil, expanded = {},
 }
 local page, rows, items = nil, {}, {}
 
@@ -52,6 +53,7 @@ end
 
 local function byName(a, b) return C.NameKey(a.name) < C.NameKey(b.name) end
 local lastOnlineCache = {}
+local lfgCache = {}
 local SORTS = {
   name = byName,
   level = function(a, b)
@@ -63,6 +65,8 @@ local SORTS = {
     return byName(a, b)
   end,
   seen = function(a, b)
+    local fa, fb = lfgCache[a] and 1 or 0, lfgCache[b] and 1 or 0
+    if fa ~= fb then return fa > fb end
     local la, lb = lastOnlineCache[a] or 0, lastOnlineCache[b] or 0
     if la ~= lb then return la > lb end
     return byName(a, b)
@@ -113,8 +117,17 @@ local function buildItems()
     if ok then table.insert(list, rec) end
   end
   wipe(lastOnlineCache)
-  for _, rec in ipairs(list) do lastOnlineCache[rec] = C:PlayerLastOnline(rec) end
-  table.sort(list, SORTS[state.sort] or SORTS.seen)
+  wipe(lfgCache)
+  for _, rec in ipairs(list) do
+    lastOnlineCache[rec] = C:PlayerLastOnline(rec)
+    lfgCache[rec] = (grouped and C:PlayerLFG(rec) or C:LFGStatus(rec)) and true or false
+  end
+  local cmp = SORTS[state.sort] or SORTS.seen
+  if state.desc then
+    table.sort(list, function(a, b) return cmp(b, a) end)
+  else
+    table.sort(list, cmp)
+  end
 
   for _, rec in ipairs(list) do
     table.insert(items, { rec = rec })
@@ -619,6 +632,16 @@ local function build(p)
   local notes = chip(list, "Notes column", 104, "notes", "Show the game's public note instead of zone / last seen.")
   notes:SetPoint("LEFT", prof, "RIGHT", 8, 0)
 
+  local chatChip = UI.Button(list, "Chat", 66, 26, "chip")
+  chatChip:SetPoint("LEFT", notes, "RIGHT", 8, 0)
+  chatChip.tip = "Show or hide guild chat under the roster."
+  chatChip:SetScript("OnClick", function()
+    C.db.settings.rosterChat = not C.db.settings.rosterChat
+    C:LayoutRosterChat()
+    C:RefreshRoster()
+  end)
+  p.chatChip = chatChip
+
   -- row 2: filters
   p.chips = {}
   local defs = {
@@ -646,15 +669,26 @@ local function build(p)
     h.text:SetPoint("LEFT")
     h.text:SetText(def.label:upper())
     h:SetScript("OnClick", function()
-      state.sort = def.key
+      if state.sort == def.key then
+        state.desc = not state.desc
+      else
+        state.sort, state.desc = def.key, false
+      end
+      state.offset = 0
       C:RefreshRoster()
     end)
+    h:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText("Click to sort by this column; click again to reverse.", 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    h:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.headers[def.key] = h
   end
 
   local area = CreateFrame("Frame", nil, list)
   area:SetPoint("TOPLEFT", 0, -88)
-  area:SetPoint("BOTTOMRIGHT", 0, 24)
+  area:SetPoint("RIGHT", 0, 0)
   area:EnableMouseWheel(true)
   area:SetScript("OnMouseWheel", function(_, delta)
     state.offset = math.max(0, state.offset - delta * 3)
@@ -663,17 +697,37 @@ local function build(p)
   p.area = area
 
   p.footer = UI.Text(list, 11, col.muted)
-  p.footer:SetPoint("BOTTOMLEFT", 0, 4)
+
+  p.chat = C:BuildChatPanel(list)
+  p.chat:SetPoint("BOTTOMLEFT", 0, 0)
+  p.chat:SetPoint("BOTTOMRIGHT", 0, 0)
+  p.chat:SetHeight(CHAT_H)
 
   p.scrollbar = area:CreateTexture(nil, "OVERLAY")
   p.scrollbar:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)
   p.scrollbar:SetWidth(3)
 
   buildCard(p)
+  C:LayoutRosterChat()
+end
+
+-- Place the roster rows and footer above the chat strip, or use the full height.
+function C:LayoutRosterChat()
+  if not page then return end
+  local on = self.db.settings.rosterChat ~= false
+  page.chat:SetShown(on)
+  UI.SetActive(page.chatChip, on)
+  local bottom = on and (CHAT_H + 6) or 0
+  page.area:ClearAllPoints()
+  page.area:SetPoint("TOPLEFT", 0, -88)
+  page.area:SetPoint("BOTTOMRIGHT", 0, bottom + 22)
+  page.footer:ClearAllPoints()
+  page.footer:SetPoint("BOTTOMLEFT", 0, bottom + 4)
 end
 
 function C:RefreshRoster()
   if not page then return end
+  page.chat:Refresh()
   page.chips.unlinked:SetShown(self:IAmOfficer())
   local total, players = buildItems()
   local areaH = page.area:GetHeight()
@@ -688,11 +742,15 @@ function C:RefreshRoster()
   end
   for i = visible + 1, #rows do rows[i]:Hide() end
 
-  for key, h in pairs(page.headers) do
-    local c = (key == state.sort) and col.gold or col.muted
+  for _, def in ipairs(COLS) do
+    local h = page.headers[def.key]
+    local active = def.key == state.sort
+    local c = active and col.gold or col.muted
     h.text:SetTextColor(c[1], c[2], c[3])
+    local label = def.label:upper()
+    if def.key == "seen" and state.notes then label = "PUBLIC NOTE" end
+    h.text:SetText(label .. (active and (state.desc and " ^" or " v") or ""))
   end
-  page.headers.seen.text:SetText(state.notes and "PUBLIC NOTE" or "ZONE / LAST SEEN")
 
   if #items > visible then
     local barH = math.max(20, areaH * visible / #items)
