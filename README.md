@@ -57,7 +57,7 @@ You can also open Charter from the addon button next to the minimap, or the Char
 
 ## Install
 
-1. Put the `Charter` folder in `World of Warcraft\_classic_beta_\Interface\AddOns`.
+1. Put the `Charter` folder in `World of Warcraft\_forever_\Interface\AddOns`.
 2. **Fully quit and restart the game.** Forever doesn't load new addon code on `/reload`.
 3. If it shows as out of date, tick "Load out of date AddOns".
 4. Type `/charter`. The first roster read saves your guild as it is now; changes from then on appear in the log.
