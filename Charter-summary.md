@@ -38,7 +38,12 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Guild window is the modern CommunitiesFrame; Menu.ModifyMenu exists; both
   hooks attach. No classic GuildFrame.
 - Invite, promote, demote, remove, set MOTD and set guild info functions all
-  exist and report permission for an Officer.
+  exist and report permission for an Officer. BUT invite is blocked when an
+  addon calls it ("blocked by Blizzard", reported 30 Nov 2026); promote,
+  demote and remove assumed the same. 0.3.1 runs them through secure
+  macro buttons (/ginvite, /gpromote, /gdemote, /gremove) parented to
+  UIParent and laid over Charter's buttons, hidden in combat.
+  MOTD and guild info setting are still direct calls; untested in game.
 - GetProfessions/GetProfessionInfo work; GetSkillLineInfo does not exist.
 - C_LFGList with GetActiveEntryInfo, GetSearchResults, GetSearchResultInfo,
   GetActivityInfoTable and Search exists.
@@ -146,6 +151,7 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 
 ## Changes
 ### 0.3.1 (not released yet)
+- Guild actions through secure overlay buttons (invite was blocked).
 - "Before <first scan>" join dates for members who predate Charter.
 
 ### 0.3.0

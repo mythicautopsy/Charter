@@ -39,6 +39,9 @@ synced between guildmates over the guild addon channel. Beta.
 - Officer notes and the change log only travel on the OFFICER addon channel.
   Private notes are never sent.
 - Alt links from public notes are suggestions only; an officer confirms.
+- Invite/promote/demote/remove are protected on Forever: never call the API
+  directly; use C:SecureOverlay + C:SetSecureTarget (secure macro buttons on
+  UIParent, hidden in combat).
 - Manual join dates always beat automatic ones; between automatic dates the
   earlier wins; otherwise the newest edit wins.
 - No libraries for now. Events (Raid-Helper import) are deferred.

@@ -416,6 +416,8 @@ local function buildCard(parent)
   c.btnPromote.tip = "Promote one rank. The game checks your rank permissions."
   c.btnDemote.tip = "Demote one rank. The game checks your rank permissions."
   c.btnRemove.tip = "Remove from the guild (asks first)."
+  C:SecureOverlay(c.btnPromote, "promote")
+  C:SecureOverlay(c.btnDemote, "demote")
 
   c.btnMain.tip = "Mark this character as your main. Your other characters on this account link to it as alts when you log in on them."
   c.btnNote.tip = "A private note only you can see."
@@ -570,8 +572,8 @@ local function fillCard(rec)
   c.btnPromote:SetShown(not isMe and C:CanGuildAction("promote"))
   c.btnDemote:SetShown(not isMe and C:CanGuildAction("demote"))
   c.btnRemove:SetShown(not isMe and C:CanGuildAction("remove"))
-  c.btnPromote:SetScript("OnClick", function() C:GuildAction("promote", rec.name) end)
-  c.btnDemote:SetScript("OnClick", function() C:GuildAction("demote", rec.name) end)
+  C:SetSecureTarget(c.btnPromote, rec.name)
+  C:SetSecureTarget(c.btnDemote, rec.name)
   c.btnRemove:SetScript("OnClick", function() C:ConfirmRemove(rec) end)
   c.btnNotes:SetScript("OnClick", function() C:PromptNotes(rec) end)
 end

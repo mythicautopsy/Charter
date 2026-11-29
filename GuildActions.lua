@@ -18,13 +18,14 @@ local function api(modern, classic)
 end
 
 local ACTIONS = {
-  invite  = { fn = function() return api("Invite", "GuildInvite") end,     can = "CanGuildInvite",  done = "Invited %s to the guild." },
-  promote = { fn = function() return api("Promote", "GuildPromote") end,   can = "CanGuildPromote", done = "Promoted %s." },
-  demote  = { fn = function() return api("Demote", "GuildDemote") end,     can = "CanGuildDemote",  done = "Demoted %s." },
-  remove  = { fn = function() return api("Uninvite", "GuildUninvite") end, can = "CanGuildRemove",  done = "Removed %s from the guild." },
+  invite  = { fn = function() return api("Invite", "GuildInvite") end,     can = "CanGuildInvite" },
+  promote = { fn = function() return api("Promote", "GuildPromote") end,   can = "CanGuildPromote" },
+  demote  = { fn = function() return api("Demote", "GuildDemote") end,     can = "CanGuildDemote" },
+  remove  = { fn = function() return api("Uninvite", "GuildUninvite") end, can = "CanGuildRemove" },
 }
 
--- Does the game let you do this at all (rank permission and function present)?
+-- Does your rank allow this? (Used to show or hide the buttons. The actions
+-- themselves run through secure buttons below, never by calling these functions.)
 function C:CanGuildAction(kind)
   local a = ACTIONS[kind]
   if not a or not a.fn() then return false end
@@ -34,36 +35,118 @@ function C:CanGuildAction(kind)
   return ok and res and not self.IsSecret(res) and true or false
 end
 
-function C:GuildAction(kind, name)
-  local a = ACTIONS[kind]
-  local fn = a and a.fn()
-  if not fn or not name or name == "" then
-    self:Print("This client doesn't offer that action.")
-    return false
+-- Secure buttons ----------------------------------------------------------------------
+-- Invite, promote, demote and remove are protected on Forever: the game only
+-- allows them straight from a click. So each of Charter's buttons gets an
+-- invisible secure button on top that runs the game's own slash command
+-- (/ginvite Name, ...) when clicked. The secure buttons belong to UIParent, not
+-- Charter's window, so the window can still be closed in combat.
+local SLASH = { invite = "/ginvite ", promote = "/gpromote ", demote = "/gdemote ", remove = "/gremove " }
+local overlays = {}
+
+local function syncOverlay(b)
+  if InCombatLockdown() then return end
+  local p = b.placeholder
+  if p:IsVisible() and p:IsEnabled() and b.target and b.target ~= "" then
+    b:ClearAllPoints()
+    b:SetAllPoints(p)
+    b:SetFrameStrata(p:GetFrameStrata())
+    b:SetFrameLevel(p:GetFrameLevel() + 10)
+    b:Show()
+  else
+    b:Hide()
   end
-  local ok, err = pcall(fn, name)
-  if not ok then
-    self:Print("The game didn't allow that: " .. tostring(err))
-    return false
-  end
-  self:Print(string.format(a.done, self.DisplayName(name)))
-  C_Timer.After(1, function() C:RequestRoster(true) end)
-  return true
 end
 
-StaticPopupDialogs["CHARTER_REMOVE_MEMBER"] = {
-  text = "Remove %s from the guild?",
-  button1 = REMOVE or "Remove",
-  button2 = CANCEL,
-  OnAccept = function(_, name) C:GuildAction("remove", name) end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-  preferredIndex = 3,
-}
+-- Put a secure button over `placeholder` (one of Charter's buttons).
+function C:SecureOverlay(placeholder, kind, after)
+  local b = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+  b:RegisterForClicks("AnyUp", "AnyDown")
+  b:SetAttribute("type", "macro")
+  b.placeholder, b.kind = placeholder, kind
+  b:Hide()
+  b:SetScript("OnEnter", function()
+    local f = placeholder:GetScript("OnEnter")
+    if f then f(placeholder) end
+  end)
+  b:SetScript("OnLeave", function()
+    local f = placeholder:GetScript("OnLeave")
+    if f then f(placeholder) end
+  end)
+  b:HookScript("OnClick", function(self, _, down)
+    -- secure buttons fire on either key down or key up, depending on a setting
+    if down ~= GetCVarBool("ActionButtonUseKeyDown") then return end
+    C_Timer.After(1, function() C:RequestRoster(true) end)
+    if after then C_Timer.After(0, after) end
+  end)
+  placeholder:HookScript("OnShow", function() syncOverlay(b) end)
+  placeholder:HookScript("OnHide", function() if not InCombatLockdown() then b:Hide() end end)
+  placeholder:HookScript("OnEnable", function() syncOverlay(b) end)
+  placeholder:HookScript("OnDisable", function() syncOverlay(b) end)
+  -- only reached when the secure button isn't covering it
+  placeholder:HookScript("OnClick", function()
+    if InCombatLockdown() then
+      C:Print("Guild actions are unavailable in combat.")
+    elseif not b.target or b.target == "" then
+      C:Print("Type a character name first.")
+    end
+  end)
+  placeholder.secure = b
+  table.insert(overlays, b)
+  return b
+end
 
+-- Set who the button acts on.
+function C:SetSecureTarget(placeholder, name)
+  local b = placeholder.secure
+  if not b then return end
+  b.target = name
+  if InCombatLockdown() then return end
+  b:SetAttribute("macrotext", (name and name ~= "") and (SLASH[b.kind] .. name) or nil)
+  syncOverlay(b)
+end
+
+C:On("PLAYER_REGEN_DISABLED", function()
+  -- still allowed at this moment; secure buttons can't change once combat starts
+  for _, b in ipairs(overlays) do b:Hide() end
+end)
+C:On("PLAYER_REGEN_ENABLED", function()
+  for _, b in ipairs(overlays) do
+    b:SetAttribute("macrotext", (b.target and b.target ~= "") and (SLASH[b.kind] .. b.target) or nil)
+    syncOverlay(b)
+  end
+end)
+
+-- Remove: Charter's own confirmation, whose Remove button is secure.
+local confirm
 function C:ConfirmRemove(rec)
-  StaticPopup_Show("CHARTER_REMOVE_MEMBER", self.DisplayName(rec.name), nil, rec.name)
+  if not confirm then
+    local UI, col = C.UI, C.UI.colors
+    confirm = UI.Box(UIParent, col.bg, col.gold)
+    confirm:SetFrameStrata("DIALOG")
+    confirm:SetSize(340, 110)
+    confirm:SetPoint("CENTER", 0, 120)
+    confirm:EnableMouse(true)
+    confirm.text = UI.Text(confirm, 13, col.text)
+    confirm.text:SetPoint("TOPLEFT", 16, -18)
+    confirm.text:SetPoint("RIGHT", -16, 0)
+    confirm.text:SetWordWrap(true)
+    confirm.remove = UI.Button(confirm, "Remove", 100, 26, "primary")
+    confirm.remove:SetPoint("BOTTOMRIGHT", -16, 14)
+    confirm.cancel = UI.Button(confirm, "Cancel", 90, 26)
+    confirm.cancel:SetPoint("RIGHT", confirm.remove, "LEFT", -8, 0)
+    confirm.cancel:SetScript("OnClick", function() confirm:Hide() end)
+    C:SecureOverlay(confirm.remove, "remove", function() confirm:Hide() end)
+    tinsert(UISpecialFrames, "CharterRemoveConfirm")
+    _G.CharterRemoveConfirm = confirm
+  end
+  if InCombatLockdown() then
+    self:Print("Guild actions are unavailable in combat.")
+    return
+  end
+  confirm.text:SetText("Remove " .. self.DisplayName(rec.name) .. " from the guild?")
+  confirm:Show()
+  self:SetSecureTarget(confirm.remove, rec.name)
 end
 
 -- Message of the day and guild information ----------------------------------------------

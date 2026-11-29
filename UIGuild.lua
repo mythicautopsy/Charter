@@ -56,12 +56,13 @@ local function build(p)
   p.inviteBox.placeholder:SetText("Character name")
   p.inviteBtn = UI.Button(p, "Invite", 84, 26, "primary")
   p.inviteBtn:SetPoint("LEFT", p.inviteBox, "RIGHT", 8, 0)
-  local function invite()
-    local name = C.Clean(p.inviteBox.edit:GetText(), 60)
-    if name ~= "" and C:GuildAction("invite", name) then p.inviteBox.edit:SetText("") end
-  end
-  p.inviteBtn:SetScript("OnClick", invite)
-  p.inviteBox.edit:SetScript("OnEnterPressed", function(self) invite(); self:ClearFocus() end)
+  C:SecureOverlay(p.inviteBtn, "invite", function() p.inviteBox.edit:SetText("") end)
+  p.inviteBox.edit:SetScript("OnTextChanged", function(self)
+    p.inviteBox.placeholder:SetShown(self:GetText() == "")
+    C:SetSecureTarget(p.inviteBtn, C.Clean(self:GetText(), 60))
+  end)
+  -- the game only allows invites from a click, so Enter just finishes typing
+  p.inviteBox.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   p.inviteNote = UI.Text(p, 11, col.muted)
   p.inviteNote:SetPoint("TOPLEFT", x, -70)
 
@@ -95,7 +96,7 @@ function C:RefreshGuildPage()
 
   local canInvite = self:CanGuildAction("invite")
   page.inviteBtn:SetEnabled(canInvite)
-  page.inviteNote:SetText(canInvite and "The player gets the usual guild invite." or "Your rank can't invite players.")
+  page.inviteNote:SetText(canInvite and "Type a name, then click Invite." or "Your rank can't invite players.")
 
   local g = self:Guild()
   local byRank, names = {}, {}
