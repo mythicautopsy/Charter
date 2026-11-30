@@ -258,7 +258,6 @@ function C:ShowNameMenu(owner, rec, name)
       if rec and not rec.online and inv.SetEnabled then inv:SetEnabled(false) end
     end
     if rec then
-      root:CreateButton("Open in Charter", function() C:OpenMember(rec) end)
       root:CreateButton("My private note...", function() C:PromptPrivateNote(rec) end)
       if officer then
         root:CreateButton("Guild & officer notes...", function() C:PromptNotes(rec) end)
