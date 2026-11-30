@@ -10,7 +10,7 @@ local COLS = {
   { key = "name",   label = "Name",             x = 26,  w = 214 },
   { key = "level",  label = "Lvl",              x = 244, w = 34 },
   { key = "rank",   label = "Rank",             x = 282, w = 118 },
-  { key = "seen",   label = "Zone / last seen", x = 404, w = 166 },
+  { key = "seen",   label = "Zone",             x = 404, w = 166 },
 }
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 

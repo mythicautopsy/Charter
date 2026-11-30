@@ -2,7 +2,7 @@
 
 ## 0.3.1
 
-- Simpler roster: the Joined and Alts columns are gone (both are on the member card), giving names, ranks and zones more room. Click the + at the left of a row to show a player's alts.
+- Simpler roster: the Joined and Alts columns are gone (both are on the member card), giving names, ranks and zones more room. Click the + at the left of a row to show a player's alts. The Zone column header no longer says "last seen" (offline members still show when they were last online).
 - Fixed: the roster could show no members after the guild action buttons were added. A problem in the chat strip or member card can no longer blank the list, and any error is printed in chat.
 - Right-click any name in Charter (roster rows, the member card's name, and names in guild chat) for Whisper, Invite to group, Open in Charter, notes, Add friend, Ignore and Copy character name. Officers also get Set main, Join date, and Promote, Demote and Remove (each asks to confirm). Left-click a name in chat to whisper.
 - "Copy character name" also in the game's guild window right-click menu, with a small copy box that closes once you've copied.
