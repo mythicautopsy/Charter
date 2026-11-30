@@ -12,6 +12,10 @@ local KNOWN = {
 }
 C.PROFESSIONS = KNOWN
 
+-- Not shown anywhere in Charter (still recorded, in case that changes).
+local IGNORED = { ["First Aid"] = true, Fishing = true, Cooking = true }
+C.IGNORED_PROFESSIONS = IGNORED
+
 -- Read this character's professions. Tries the modern API first, then the
 -- classic skill list. Returns the encoded string, or nil if neither worked.
 function C:ReadMyProfessions()
@@ -64,14 +68,16 @@ function C:Professions(rec)
   if v then
     for part in tostring(v):gmatch("[^;]+") do
       local name, rank, max = part:match("^([^:]+):(%d+):?(%d*)$")
-      if name then
-        out[#out + 1] = { name = name, rank = tonumber(rank), max = tonumber(max), recipes = recipes[name] }
+      if name and not IGNORED[name] then
+        out[#out + 1] = { name = name, rank = tonumber(rank), max = tonumber(max), recipes = recipes[name], rare = pm and pm.rareBy and pm.rareBy[name] }
       end
     end
   end
   if #out == 0 and pm then
     for _, p in ipairs(pm.profs) do
-      out[#out + 1] = { name = p.name, rank = p.rank, recipes = p.recipes, fromPM = true }
+      if not IGNORED[p.name] then
+        out[#out + 1] = { name = p.name, rank = p.rank, recipes = p.recipes, rare = p.rare, fromPM = true }
+      end
     end
   end
   return out
@@ -181,18 +187,36 @@ local function findNode(myName)
   return nil, nil, "this character isn't in Profession Master's data yet"
 end
 
-local function readCharacter(node, key)
+-- Item quality of a Profession Master skill: 3 rare, 4 epic, 5 legendary.
+local COLOR_QUALITY = { ff0070dd = 3, ffa335ee = 4, ffff8000 = 5 }
+local function skillQuality(info)
+  local c = type(info.itemColor) == "string" and COLOR_QUALITY[info.itemColor:lower()]
+  if c then return c end
+  local q = type(info.itemLink) == "string" and tonumber(info.itemLink:match("|cnIQ(%d)"))
+  return q
+end
+
+local function readCharacter(node, key, skills, crafts)
   local byId = {}
   local function note(id, recipes)
     local name = type(id) == "number" and PM_PROFESSIONS[id]
-    if not name then return end
-    byId[id] = byId[id] or { name = name }
+    if not name or IGNORED[name] then return nil end
+    byId[id] = byId[id] or { name = name, ids = {} }
     if recipes and recipes > (byId[id].recipes or 0) then byId[id].recipes = recipes end
+    return byId[id]
   end
   for _, field in ipairs({ "guildmates", "own" }) do
     local profs = type(node[field]) == "table" and node[field][key]
     if type(profs) == "table" then
-      for id, list in pairs(profs) do note(id, count(list)) end
+      for id, list in pairs(profs) do
+        local p = note(id, count(list))
+        if p and type(list) == "table" then
+          for _, entry in pairs(list) do
+            local sid = type(entry) == "table" and entry.skillId or entry
+            if type(sid) == "number" then p.ids[sid] = true end
+          end
+        end
+      end
     end
   end
   local times = type(node.skillTimes) == "table" and node.skillTimes[key]
@@ -206,14 +230,32 @@ local function readCharacter(node, key)
   local levels = type(node.ownLevels) == "table" and node.ownLevels[key]
   if type(levels) == "table" then
     for id, lvl in pairs(levels) do
-      note(id)
-      if byId[id] and type(lvl) == "number" then byId[id].rank = lvl end
+      local p = note(id)
+      if p and type(lvl) == "number" then p.rank = lvl end
     end
   end
   local profs = {}
   for _, p in pairs(byId) do
     -- gathering professions have no real recipes to count
     if p.recipes == 0 or NO_RECIPES[p.name] then p.recipes = nil end
+    -- rare and better crafts, best first
+    local rare = {}
+    if type(skills) == "table" then
+      for sid in pairs(p.ids) do
+        local info = skills[sid]
+        local q = type(info) == "table" and skillQuality(info)
+        if q and q >= 3 and type(info.name) == "string" then
+          crafts[sid] = crafts[sid] or { n = info.name, q = q, l = type(info.itemLink) == "string" and info.itemLink or nil }
+          rare[#rare + 1] = sid
+        end
+      end
+    end
+    table.sort(rare, function(a, b)
+      if crafts[a].q ~= crafts[b].q then return crafts[a].q > crafts[b].q end
+      return crafts[a].n < crafts[b].n
+    end)
+    p.rare = #rare > 0 and rare or nil
+    p.ids = nil
     profs[#profs + 1] = p
   end
   table.sort(profs, function(a, b) return a.name < b.name end)
@@ -231,6 +273,7 @@ function C:ScanProfessionMaster()
   local byKey = {}
   for guid, rec in pairs(g.members) do byKey[self.NameKey(rec.name)] = guid end
   local result, seen, matched = {}, {}, 0
+  local skills, crafts = rawget(_G, "PM_Skills"), {}
   for _, field in ipairs({ "guildmates", "own", "skillTimes", "ownLevels" }) do
     local list = node[field]
     if type(list) == "table" then
@@ -241,9 +284,11 @@ function C:ScanProfessionMaster()
           if suffix ~= "" and key:sub(-#suffix) == suffix then name = key:sub(1, #key - #suffix) end
           local guid = byKey[self.NameKey(name)]
           if guid then
-            local profs, updated = readCharacter(node, key)
+            local profs, updated = readCharacter(node, key, skills, crafts)
             if #profs > 0 then
-              result[guid] = { profs = profs, updated = updated }
+              local rareBy = {}
+              for _, p in ipairs(profs) do rareBy[p.name] = p.rare end
+              result[guid] = { profs = profs, updated = updated, rareBy = rareBy }
               matched = matched + 1
             end
           end
@@ -252,8 +297,15 @@ function C:ScanProfessionMaster()
     end
   end
   g.pmProf = result
+  g.pmCrafts = crafts
   g.pmScanned = self.Now()
   return matched
+end
+
+-- A rare craft: { n = name, q = quality, l = item link }.
+function C:PMCraft(id)
+  local g = self:Guild()
+  return g and g.pmCrafts and g.pmCrafts[id] or nil
 end
 
 function C:PMEntry(rec)

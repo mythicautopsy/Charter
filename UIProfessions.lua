@@ -1,0 +1,259 @@
+-- Charter: guild professions - who in the guild has each profession, their
+-- skill and recipe counts, and the rare and epic items they can craft.
+-- Professions come from guildmates who run Charter and, for everyone else,
+-- from Profession Master if it's installed (see Professions.lua).
+local _, C = ...
+local UI = C.UI
+local col = UI.colors
+
+local LIST_X, LIST_W = 24, 200
+local AREA_X = LIST_X + LIST_W + 20
+local ROW_W = 600
+local MAX_CRAFTS = 12      -- crafts listed on a row; the rest are in its tooltip
+local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
+local QUALITY_HEX = { [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000" }
+
+local state = { prof = nil, search = "" }
+local page
+local profButtons, rows = {}, {}
+
+local function craftText(craft)
+  return "|c" .. (QUALITY_HEX[craft.q] or "ffffffff") .. craft.n .. "|r"
+end
+
+-- Every (character, profession) pair to show, best crafters first.
+local function collect()
+  local g = C:Guild()
+  local list, counts = {}, {}
+  if not g then return list, counts end
+  local query = state.search:lower()
+  for _, rec in pairs(g.members) do
+    for _, p in ipairs(C:Professions(rec)) do
+      counts[p.name] = (counts[p.name] or 0) + 1
+      local crafts = {}
+      for _, id in ipairs(p.rare or {}) do
+        local craft = C:PMCraft(id)
+        if craft then crafts[#crafts + 1] = craft end
+      end
+      local show
+      if query ~= "" then
+        -- searching looks through every profession: names, professions and crafts
+        if C.DisplayName(rec.name):lower():find(query, 1, true) or p.name:lower():find(query, 1, true) then
+          show = true
+        else
+          local matching = {}
+          for _, craft in ipairs(crafts) do
+            if craft.n:lower():find(query, 1, true) then matching[#matching + 1] = craft end
+          end
+          if #matching > 0 then crafts, show = matching, true end
+        end
+      else
+        show = p.name == state.prof
+      end
+      if show then list[#list + 1] = { rec = rec, prof = p, crafts = crafts } end
+    end
+  end
+  table.sort(list, function(a, b)
+    if #a.crafts ~= #b.crafts then return #a.crafts > #b.crafts end
+    if (a.prof.rank or 0) ~= (b.prof.rank or 0) then return (a.prof.rank or 0) > (b.prof.rank or 0) end
+    return C.NameKey(a.rec.name) < C.NameKey(b.rec.name)
+  end)
+  return list, counts
+end
+
+local function showTooltip(row)
+  local item = row.item
+  if not item then return end
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  local r, g, b = C.ClassColor(item.rec.class)
+  GameTooltip:AddLine(C.DisplayName(item.rec.name), r, g, b)
+  GameTooltip:AddLine(item.prof.name, 0.88, 0.70, 0.32)
+  for _, craft in ipairs(item.crafts) do
+    GameTooltip:AddLine(craftText(craft))
+  end
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine("Click to open their card · right-click for options", 0.55, 0.58, 0.63)
+  GameTooltip:Show()
+end
+
+local function makeRow(parent)
+  local r = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  r:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  r:SetBackdropColor(col.panel[1], col.panel[2], col.panel[3], 1)
+  r:SetBackdropBorderColor(col.border[1], col.border[2], col.border[3], 1)
+  r:SetWidth(ROW_W)
+  r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  r.name = UI.Text(r, 13)
+  r.name:SetPoint("TOPLEFT", 12, -9)
+  r.detail = UI.Text(r, 11, col.muted)
+  r.detail:SetPoint("LEFT", r.name, "RIGHT", 10, 0)
+  r.detail:SetPoint("RIGHT", r, "RIGHT", -12, 0)
+  r.crafts = UI.Text(r, 12, col.soft)
+  r.crafts:SetPoint("TOPLEFT", 12, -30)
+  r.crafts:SetWidth(ROW_W - 24)
+  r.crafts:SetWordWrap(true)
+  r.crafts:SetJustifyV("TOP")
+  r.crafts:SetSpacing(3)
+  r:SetScript("OnEnter", function(self)
+    self:SetBackdropColor(col.hover[1], col.hover[2], col.hover[3], 1)
+    showTooltip(self)
+  end)
+  r:SetScript("OnLeave", function(self)
+    self:SetBackdropColor(col.panel[1], col.panel[2], col.panel[3], 1)
+    GameTooltip:Hide()
+  end)
+  r:SetScript("OnClick", function(self, button)
+    if not self.item then return end
+    if button == "RightButton" then
+      C:ShowNameMenu(self, self.item.rec, self.item.rec.name)
+    else
+      C:OpenMember(self.item.rec)
+    end
+  end)
+  return r
+end
+
+local function fillRow(r, item, searching)
+  r.item = item
+  local rec, p = item.rec, item.prof
+  r.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r")
+  local detail = {}
+  if searching then detail[#detail + 1] = GOLD .. p.name .. "|r" end
+  if p.rank then detail[#detail + 1] = "skill " .. p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
+  if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
+  detail[#detail + 1] = rec.online and "|cff7fd18bonline|r" or ("seen " .. C.Ago(rec.lastOnline))
+  r.detail:SetText(table.concat(detail, " · "))
+  if #item.crafts == 0 then
+    r.crafts:SetText(MUTED .. (C:PMEntry(rec) and "No rare or epic crafts." or "Crafts unknown: Profession Master has no data for them.") .. "|r")
+  else
+    local parts = {}
+    for i = 1, math.min(#item.crafts, MAX_CRAFTS) do parts[#parts + 1] = craftText(item.crafts[i]) end
+    local more = #item.crafts - MAX_CRAFTS
+    r.crafts:SetText(table.concat(parts, MUTED .. ",|r  ")
+      .. (more > 0 and (MUTED .. "  and " .. more .. " more (hover to see all)|r") or ""))
+  end
+  local h = 30 + math.ceil(r.crafts:GetStringHeight()) + 10
+  r:SetHeight(h)
+  return h
+end
+
+local function build(p)
+  page = p
+
+  local title = UI.Text(p, 11, col.gold)
+  title:SetPoint("TOPLEFT", LIST_X, -20)
+  title:SetText("GUILD PROFESSIONS")
+
+  p.listHolder = CreateFrame("Frame", nil, p)
+  p.listHolder:SetPoint("TOPLEFT", LIST_X, -40)
+  p.listHolder:SetSize(LIST_W, 400)
+
+  p.source = UI.Text(p, 11, col.muted)
+  p.source:SetPoint("BOTTOMLEFT", LIST_X, 20)
+  p.source:SetWidth(LIST_W)
+  p.source:SetWordWrap(true)
+  p.source:SetJustifyV("BOTTOM")
+
+  p.search = UI.EditBox(p, 280, 26)
+  p.search:SetPoint("TOPLEFT", AREA_X, -14)
+  p.search.placeholder:SetText("Search names or rare crafts")
+  p.search.edit:SetScript("OnTextChanged", function(self)
+    p.search.placeholder:SetShown(self:GetText() == "")
+    state.search = C.Clean(self:GetText(), 40) or ""
+    C:RefreshProfessionsPage()
+  end)
+  p.search.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+  p.summary = UI.Text(p, 11, col.muted)
+  p.summary:SetPoint("LEFT", p.search, "RIGHT", 14, 0)
+
+  local scroll = CreateFrame("ScrollFrame", "CharterProfessionsScroll", p, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", AREA_X, -50)
+  scroll:SetPoint("BOTTOMRIGHT", -34, 16)
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(ROW_W, 10)
+  scroll:SetScrollChild(child)
+  p.scroll, p.child = scroll, child
+
+  p.empty = UI.Text(child, 12, col.muted)
+  p.empty:SetPoint("TOPLEFT", 4, -8)
+  p.empty:SetWidth(ROW_W - 8)
+  p.empty:SetWordWrap(true)
+  p.empty:SetJustifyV("TOP")
+end
+
+local function profButton(i)
+  local b = profButtons[i]
+  if b then return b end
+  b = UI.Button(page.listHolder, "", LIST_W, 26, "chip")
+  b:SetPoint("TOPLEFT", 0, -(i - 1) * 30)
+  b.text:ClearAllPoints()
+  b.text:SetPoint("LEFT", 10, 0)
+  b.text:SetJustifyH("LEFT")
+  b.count = UI.Text(b, 11, col.muted)
+  b.count:SetPoint("RIGHT", -10, 0)
+  b:SetScript("OnClick", function(self)
+    state.prof = self.prof
+    if state.search ~= "" then page.search.edit:SetText("") end
+    C:RefreshProfessionsPage()
+    page.scroll:SetVerticalScroll(0)
+  end)
+  profButtons[i] = b
+  return b
+end
+
+function C:RefreshProfessionsPage()
+  if not page then return end
+  local names = self:GuildProfessionNames()
+  if not state.prof or not tContains(names, state.prof) then state.prof = names[1] end
+  local list, counts = collect()
+
+  for i, name in ipairs(names) do
+    local b = profButton(i)
+    b.prof = name
+    b.text:SetText(name)
+    b.count:SetText(counts[name] or 0)
+    UI.SetActive(b, state.search == "" and name == state.prof)
+    b:Show()
+  end
+  for i = #names + 1, #profButtons do profButtons[i]:Hide() end
+
+  local searching = state.search ~= ""
+  local y = 0
+  for i, item in ipairs(list) do
+    local r = rows[i] or makeRow(page.child)
+    rows[i] = r
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 0, -y)
+    y = y + fillRow(r, item, searching) + 6
+    r:Show()
+  end
+  for i = #list + 1, #rows do rows[i]:Hide(); rows[i].item = nil end
+  page.child:SetHeight(math.max(y, 10))
+
+  local craftCount = 0
+  for _, item in ipairs(list) do craftCount = craftCount + #item.crafts end
+  if searching then
+    page.summary:SetText(#list .. (#list == 1 and " match" or " matches"))
+  elseif state.prof then
+    page.summary:SetText(GOLD .. state.prof .. "|r" .. MUTED .. " · " .. #list
+      .. (#list == 1 and " member" or " members") .. " · " .. craftCount .. " rare crafts|r")
+  else
+    page.summary:SetText("")
+  end
+
+  page.empty:SetShown(#list == 0)
+  if #names == 0 then
+    page.empty:SetText("No professions known yet. They come from guildmates who run Charter"
+      .. (rawget(_G, "PM_Data") and ", and from Profession Master once you've logged in with it." or ", and from Profession Master if you install it."))
+  elseif searching then
+    page.empty:SetText("Nobody matches \"" .. state.search .. "\". Search looks at names, professions and rare crafts.")
+  end
+
+  local g = self:Guild()
+  local pmLine = g and g.pmScanned and ("Profession Master read " .. self.Ago(g.pmScanned) .. ".") or
+    (rawget(_G, "PM_Data") and "Profession Master: read at your next login." or "Install Profession Master to see guildmates' recipes.")
+  page.source:SetText("Rare and epic crafts come from Profession Master. Skill levels come from guildmates who run Charter.\n\n" .. pmLine)
+end
+
+C:RegisterPage("professions", build, function() C:RefreshProfessionsPage() end)

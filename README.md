@@ -20,6 +20,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - A roster you can search by name, rank, zone, notes, Discord name or profession, with filters for online members, players in LFG, professions and inactive players.
 - Alts grouped under their main: one row per player, expandable to show their alts.
 - A member card with rank, last seen, profile, professions, alts, notes and rank history.
+- A Professions tab listing everyone with each profession and the rare and epic items they can craft, with a search to find who can make an item (recipes come from Profession Master, if you use it).
 - Mains and alts. Mark one of your characters as your main and your other characters on the same account link to it automatically when you log in on them.
 - Your profile (Discord name, role, play times) is shared with your guildmates. Your alts use the same profile.
 - Your professions and skill levels are shared automatically. If you use Profession Master, Charter also shows the professions and recipe counts it knows for guildmates who don't run Charter, refreshed each time you log in.

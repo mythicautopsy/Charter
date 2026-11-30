@@ -247,7 +247,7 @@ local win
 
 local TABS = {
   { key = "roster",   label = "Roster" },
-  { key = "chat",     label = "Chat" },
+  { key = "professions", label = "Professions" },
   { key = "log",      label = "Log",      officer = true },
   { key = "guild",    label = "Guild" },
   { key = "settings", label = "Settings" },
@@ -348,6 +348,7 @@ function C:BuildWindow()
   win.tabs = {}
   for _, t in ipairs(TABS) do
     local b = UI.Button(head, t.label, 70, 28, "chip")
+    b:SetWidth(math.max(56, math.ceil(b.text:GetStringWidth()) + 24))
     b:SetScript("OnClick", function() C:ShowTab(t.key) end)
     b.def = t
     win.tabs[t.key] = b

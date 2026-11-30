@@ -26,5 +26,6 @@ UIRoster.lua
 UIChat.lua
 UILog.lua
 UIGuild.lua
+UIProfessions.lua
 UISettings.lua
 GuildHooks.lua

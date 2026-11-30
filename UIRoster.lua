@@ -492,6 +492,7 @@ local function detailsText(rec)
       local detail = {}
       if p.rank then detail[#detail + 1] = p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
       if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
+      if p.rare then detail[#detail + 1] = #p.rare .. " rare" end
       table.insert(lines, p.name .. MUTED .. "  " .. table.concat(detail, " · ") .. "|r")
     end
     if profs[1].fromPM then

@@ -163,6 +163,18 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   Read only and pcall-guarded: PM_Data isn't PM's public API
   (ProfessionMasterApi only covers the logged-in character). Probe line
   "Profession Master:" reports loaded/api/realm/node/suffix/imported.
+- Rare crafts: PM_Skills[skillId] (itemColor / |cnIQn link) gives quality;
+  q >= 3 kept per profession as p.rare (skill ids, best first) and shared in
+  g.pmCrafts[skillId] = {n, q, l}. C:PMCraft(id).
+- Professions tab (UIProfessions.lua): profession list with counts on the
+  left, variable-height member rows (skill, recipes, online/seen, up to 12
+  rare crafts, rest in the row tooltip) on the right; search covers names,
+  professions and crafts across all professions. Click = OpenMember,
+  right-click = ShowNameMenu.
+- First Aid, Fishing and Cooking hidden everywhere (C.IGNORED_PROFESSIONS);
+  still recorded in the shared "prof" field.
+- Chat tab removed from TABS (UIChat's panel is still used on Roster; its
+  page registration is unused). Tab buttons now size to their labels.
 - Open check: GetNormalizedRealmName on Forever vs PM's "USPvE".
 
 ### 0.3.2 (released 30 Nov 2026; a typo tag 0.3.20beta also uploaded an

@@ -10,13 +10,13 @@ synced between guildmates over the guild addon channel. Beta.
 - `Charter.toc`, `Core.lua` (CharterDB, events, slash), `Util.lua` (names,
   time, text, secret values), `Roster.lua` (scan, diff, log, event-log
   backfill), `Comm.lua` (paced send queue, split/join), `Sync.lua` (shared
-  fields, digest/push, permissions, officer log sync), `Professions.lua`,
+  fields, digest/push, permissions, officer log sync), `Professions.lua` (own professions, Profession Master import),
   `LFG.lua`, `Probe.lua` (`/charter probe`), `UI.lua`, `UIRoster.lua`
   (roster, member card, prompts), `UILog.lua`, `UISettings.lua`,
   `GuildHooks.lua` (game guild window tooltip, right-click menu, button),
   `GuildActions.lua` (invite/promote/demote/remove, MOTD, guild info,
   replacing the game's guild window, key binding), `UIChat.lua`,
-  `UIGuild.lua`, `Bindings.xml`.
+  `UIGuild.lua`, `UIProfessions.lua` (Professions tab), `Bindings.xml`.
 - `Charter-summary.md` — design notes, Forever findings, open assumptions and
   a per-version change log. **Read it before touching roster, sync or name
   handling**, and add a `Changes` entry for every version.
