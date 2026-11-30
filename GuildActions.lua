@@ -368,25 +368,62 @@ local function closeGameGuildWindow()
   end
 end
 
-local function onGameToggle()
+-- Whenever the game's guild window opens (J, the guild button, anything else),
+-- close it on the next frame and open Charter instead. Watching the window
+-- itself works however the client opens it.
+local function isGuildView()
+  local cf = _G.CommunitiesFrame
+  if not cf or not cf.GetSelectedClubId or not C_Club or not C_Club.GetGuildClubId then return true end
+  local ok, selected = pcall(cf.GetSelectedClubId, cf)
+  local ok2, guildClub = pcall(C_Club.GetGuildClubId)
+  if not ok or not ok2 or selected == nil or guildClub == nil then return true end
+  return selected == guildClub
+end
+
+local function onGameWindowShown()
   if not C.db or not C.db.settings.replaceGuild or C.allowGameGuild then return end
   -- in combat, leave the game's window alone to avoid blocked-action errors
   if InCombatLockdown() then return end
   local charterWasOpen = _G.CharterFrame and _G.CharterFrame:IsShown()
   C_Timer.After(0, function()
-    if InCombatLockdown() then return end
+    if InCombatLockdown() or not isGuildView() then return end
     closeGameGuildWindow()
     if charterWasOpen then
-      _G.CharterFrame:Hide()
+      _G.CharterFrame:Hide()   -- pressing J again closes Charter
     else
       C:ShowWindow()
     end
   end)
 end
 
-C:Listen("LOGIN", function()
-  if ToggleGuildFrame then hooksecurefunc("ToggleGuildFrame", onGameToggle) end
+function C:HookGuildReplace()
+  local cf = _G.CommunitiesFrame
+  if cf and not cf.charterReplaceHooked then
+    cf.charterReplaceHooked = true
+    cf:HookScript("OnShow", onGameWindowShown)
+    self:Debug("Watching the Guild & Communities window.")
+    -- if it just opened before we were watching, act on this opening too
+    if cf:IsShown() then onGameWindowShown() end
+  end
+  local gf = _G.GuildFrame
+  if gf and not gf.charterReplaceHooked then
+    gf.charterReplaceHooked = true
+    gf:HookScript("OnShow", onGameWindowShown)
+  end
+end
+
+C:Listen("LOGIN", function() C:HookGuildReplace() end)
+C:On("ADDON_LOADED", function(_, name)
+  if name == "Blizzard_Communities" or name == "Blizzard_GuildUI" then
+    C_Timer.After(0, function() C:HookGuildReplace() end)
+  end
 end)
+-- the guild window's code may load only when it's first opened
+if ToggleGuildFrame then
+  hooksecurefunc("ToggleGuildFrame", function()
+    if C.db and C.db.settings.replaceGuild then C:HookGuildReplace() end
+  end)
+end
 
 -- Report for /charter probe.
 function C:GuildActionsReport()
