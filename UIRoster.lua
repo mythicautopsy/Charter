@@ -670,7 +670,6 @@ local function build(p)
   local defs = {
     { "online",   "Online",     64, "Only members online now." },
     { "lfg",      "In LFG",     68, "Members listed in the Looking For Group tool." },
-    { "group",    "Group alts", 86, "One row per player; click the + beside a name to show their alts." },
     { "inactive", "Inactive",   72, "Players with no character online for longer than the inactive threshold in Settings." },
     { "unlinked", "Unlinked",   76, "Officers: members with no main or alts set. A ? after a name means their public note suggests a main." },
   }
