@@ -2,7 +2,7 @@
 
 Guild roster, alts, join and rank history, and an officer change log for **WoW: Forever**, shared between guildmates who run Charter.
 
-Charter is one window for the whole guild. Players get a profile and a clear view of who's who. Officers also see a log of every change, and get join dates and officer notes that don't depend on the game's notes.
+Charter is one window for the whole guild. Players get a profile and a clear view of who's who. Officers also see a log of every change, and get officer notes that don't depend on the game's notes.
 
 ## Features
 
