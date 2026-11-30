@@ -181,6 +181,7 @@ function C:HookMenus()
       root:CreateTitle("Charter")
       root:CreateButton("Open in Charter", function() C:OpenMember(rec) end)
       root:CreateButton("My private note...", function() C:PromptPrivateNote(rec) end)
+      root:CreateButton("Copy character name", function() C:CopyName(rec.name) end)
       if C:IAmOfficer() then
         root:CreateButton("Guild & officer notes...", function() C:PromptNotes(rec) end)
         root:CreateButton("Set main...", function() C:PromptSetMain(rec) end)

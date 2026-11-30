@@ -166,6 +166,50 @@ function C:ConfirmRemove(rec)
   self:ConfirmGuildAction("remove", rec.name)
 end
 
+-- Copy a name: addons can't write to the clipboard, so show it selected in a
+-- small box and close it as soon as it's copied.
+local copyBox
+function C:CopyName(name)
+  if not copyBox then
+    local UI, col = C.UI, C.UI.colors
+    copyBox = UI.Box(UIParent, col.bg, col.gold)
+    copyBox:SetFrameStrata("DIALOG")
+    copyBox:SetSize(300, 92)
+    copyBox:SetPoint("CENTER", 0, 160)
+    copyBox:EnableMouse(true)
+    local hint = UI.Text(copyBox, 11, col.muted)
+    hint:SetPoint("TOPLEFT", 14, -12)
+    hint:SetText("Press Cmd+C (Ctrl+C on Windows) to copy")
+    copyBox.field = UI.EditBox(copyBox, 272, 28)
+    copyBox.field:SetPoint("TOPLEFT", 14, -32)
+    local e = copyBox.field.edit
+    e:SetScript("OnEscapePressed", function() copyBox:Hide() end)
+    e:SetScript("OnEnterPressed", function() copyBox:Hide() end)
+    -- keep the name selected and unchanged
+    e:SetScript("OnTextChanged", function(self, user)
+      if user then self:SetText(copyBox.name); self:HighlightText() end
+    end)
+    e:SetScript("OnKeyDown", function(_, key)
+      if key == "C" and (IsControlKeyDown() or IsMetaKeyDown()) then
+        C_Timer.After(0.1, function()
+          copyBox:Hide()
+          C:Print("Copied " .. C.DisplayName(copyBox.name) .. ".")
+        end)
+      end
+    end)
+    local close = UI.Button(copyBox, "Close", 70, 22)
+    close:SetPoint("BOTTOMRIGHT", -14, 8)
+    close:SetScript("OnClick", function() copyBox:Hide() end)
+    _G.CharterCopyName = copyBox
+    tinsert(UISpecialFrames, "CharterCopyName")
+  end
+  copyBox.name = name
+  copyBox.field.edit:SetText(name)
+  copyBox:Show()
+  copyBox.field.edit:SetFocus()
+  copyBox.field.edit:HighlightText()
+end
+
 -- Right-click menu for any name in Charter --------------------------------------------
 local function whisper(name)
   local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
@@ -224,9 +268,7 @@ function C:ShowNameMenu(owner, rec, name)
       root:CreateButton("Add friend", function() friendCall("AddFriend", name) end)
       root:CreateButton("Ignore", function() friendCall("AddIgnore", name) end)
     end
-    root:CreateButton("Copy name", function()
-      C.UI.ShowExport("Copy name", name)
-    end)
+    root:CreateButton("Copy character name", function() C:CopyName(name) end)
   end)
 end
 
