@@ -371,6 +371,19 @@ local function closeGameGuildWindow()
   end
 end
 
+-- True when the game's window is showing the guild (not another community).
+-- When it can't tell, it assumes the guild.
+local function isGuildView()
+  if _G.GuildFrame and _G.GuildFrame:IsVisible() then return true end
+  local cf = _G.CommunitiesFrame
+  if not cf or not cf:IsShown() then return false end
+  local ok, selected = pcall(function() return cf.GetSelectedClubId and cf:GetSelectedClubId() end)
+  local ok2, guildId = pcall(function() return C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId() end)
+  if not ok or not ok2 or selected == nil or guildId == nil then return true end
+  if C.IsSecret(selected) or C.IsSecret(guildId) then return true end
+  return selected == guildId
+end
+
 -- The game can show its window again a moment after opening it, so for a
 -- short while after each takeover any reopening is closed straight away.
 local suppressUntil = 0
