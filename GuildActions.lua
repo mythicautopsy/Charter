@@ -457,18 +457,23 @@ function C:HookGuildReplace()
     cf:HookScript("OnShow", onGameWindowShown)
     cf:HookScript("OnHide", function() C.allowGameGuild = false end)
     self:Debug("Watching the Guild & Communities window.")
+    -- the window's code loads the first time it opens, so it can already be
+    -- showing by the time we start watching it
+    if cf:IsShown() then onGameWindowShown() end
   end
   local gf = _G.GuildFrame
   if gf and not gf.charterReplaceHooked then
     gf.charterReplaceHooked = true
     gf:HookScript("OnShow", onGameWindowShown)
     gf:HookScript("OnHide", function() C.allowGameGuild = false end)
+    if gf:IsVisible() then onGameWindowShown() end
   end
 end
 
 C:Listen("LOGIN", function() C:HookGuildReplace() end)
 C:On("ADDON_LOADED", function(_, name)
   if name == "Blizzard_Communities" or name == "Blizzard_GuildUI" then
+    C:HookGuildReplace()
     C_Timer.After(0, function() C:HookGuildReplace() end)
   end
 end)
@@ -479,6 +484,7 @@ if ToggleGuildFrame then
     if not (C.db and C.db.settings.replaceGuild) then return end
     C:HookGuildReplace()
     if C.allowGameGuild then return end
+    C:Debug("Guild key pressed.")
     takeOver("key", false)
   end)
 end

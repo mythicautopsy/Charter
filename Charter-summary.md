@@ -159,7 +159,9 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   and only acts on the guild view. Only the key hook toggles Charter (once per 0.75 s); the window hook only closes the game window and opens Charter if it's closed and no takeover in the last 0.75 s, since the game can reshow its window later and that used to close Charter (needing a second press); the game
   window is re-closed now / next frame / 0.2 s / 0.5 s, with Hide() if
   HideUIPanel doesn't close it. allowGameGuild now lasts until the game
-  window hides. Debug lines show each step.
+  window hides. HookGuildReplace must still act on a window that is already
+  showing when first hooked (Blizzard_Communities loads on first open, and the
+  ToggleGuildFrame post-hook doesn't seem to fire for J on Forever). Debug lines show each step.
 - Lesson: 0.3.2's first build called an undefined local (isGuildView) and
   threw on every J press. Check that every local helper is defined above its
   first use before shipping.
