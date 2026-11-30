@@ -399,8 +399,7 @@ local function keepGameWindowClosed(guildOnly)
   C_Timer.After(0.5, function() check("0.5s") end)
 end
 
--- One takeover per key press: the key hook and the window hook can both fire.
--- Only the key toggles Charter; the game's window appearing on its own (it can
+-- Only the key toggles Charter (every press counts); the game's window appearing on its own (it can
 -- reappear a moment later) only closes it and makes sure Charter is open.
 local lastTakeover = 0
 local function takeOver(source, guildOnly)
@@ -412,6 +411,8 @@ local function takeOver(source, guildOnly)
     C:Debug("Guild key (" .. source .. "): not replacing (" .. (#why > 0 and table.concat(why, ", ") or "unknown") .. ").")
     return
   end
+  -- already closed (the key got there first): nothing to do
+  if source == "window" and not gameWindowOpen() then return end
   if guildOnly and not isGuildView() then
     C:Debug("Guild key (" .. source .. "): the game window shows another community; leaving it.")
     return
@@ -420,7 +421,6 @@ local function takeOver(source, guildOnly)
   local recent = GetTime() - lastTakeover < 0.75
   local w = C:BuildWindow()
   if source == "key" then
-    if recent then return end
     lastTakeover = GetTime()
     if w:IsShown() then
       w:Hide()   -- pressing J again closes Charter
