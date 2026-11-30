@@ -327,20 +327,6 @@ function C:PromptSetMain(rec)
   end, sug and not main and ("Their public note suggests " .. self.DisplayName(sug.name) .. ".") or nil)
 end
 
-function C:PromptJoined(rec)
-  local joined = self:FieldValue(rec, "joined")
-  UI.Prompt("Join date for " .. self.DisplayName(rec.name), {
-    { label = "Date (YYYY-MM-DD)", value = joined and date("%Y-%m-%d", joined) or "", max = 10, placeholder = "2026-11-05" },
-  }, function(v)
-    local y, m, d = (v[1] or ""):match("^(%d%d%d%d)%-(%d%d?)%-(%d%d?)$")
-    if not y then
-      C:Print("Use the format YYYY-MM-DD.")
-      return
-    end
-    C:EditField(rec, "joined", time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 }))
-  end)
-end
-
 function C:PromptProfile(rec)
   local owner = self:PlayerOf(rec)
   UI.Prompt("Profile for " .. self.DisplayName(owner.name), {
@@ -401,7 +387,7 @@ local function buildCard(parent)
   c.lfg:SetPoint("RIGHT", -16, 0)
 
   c.stats = {}
-  local labels = { "Rank", "Joined", "Last seen", "Discord" }
+  local labels = { "Rank", "Last seen", "Discord", "Role" }
   for i, label in ipairs(labels) do
     local s = UI.Stat(c, label, 125)
     local colIdx, rowIdx = (i - 1) % 2, math.floor((i - 1) / 2)
@@ -434,10 +420,8 @@ local function buildCard(parent)
 
   c.btnSetMain = UI.Button(c, "Set main", 86, 26)
   c.btnSetMain:SetPoint("BOTTOMLEFT", 16, 46)
-  c.btnJoined = UI.Button(c, "Join date", 80, 26)
-  c.btnJoined:SetPoint("LEFT", c.btnSetMain, "RIGHT", 6, 0)
   c.btnNotes = UI.Button(c, "Notes", 84, 26)
-  c.btnNotes:SetPoint("LEFT", c.btnJoined, "RIGHT", 6, 0)
+  c.btnNotes:SetPoint("LEFT", c.btnSetMain, "RIGHT", 6, 0)
 
   c.btnPromote = UI.Button(c, "Promote", 86, 26)
   c.btnPromote:SetPoint("BOTTOMLEFT", 16, 12)
@@ -453,7 +437,6 @@ local function buildCard(parent)
 
   c.btnMain.tip = "Mark this character as your main. Your other characters on this account link to it as alts when you log in on them."
   c.btnNote.tip = "A private note only you can see."
-  c.btnJoined.tip = "Officers: correct the join date."
   c.btnNotes.tip = "Officers: the guild note (everyone sees it) and the officer note (officers only)."
 end
 
@@ -473,11 +456,10 @@ local function detailsText(rec)
   local main = C:MainOf(rec)
   local lines = {}
 
-  local role, plays = C:FieldValue(owner, "role"), C:FieldValue(owner, "plays")
-  if role or plays then
+  local plays = C:FieldValue(owner, "plays")
+  if plays then
     section(lines, "PROFILE")
-    if role then table.insert(lines, "Role: " .. role) end
-    if plays then table.insert(lines, "Plays: " .. plays) end
+    table.insert(lines, "Plays: " .. plays)
   end
 
   local profs = C:Professions(rec)
@@ -533,12 +515,6 @@ local function detailsText(rec)
     table.insert(hist, ((h.toIndex or 0) < (h.fromIndex or 0) and "Promoted to " or "Demoted to ") .. (h.to or "?")
       .. MUTED .. " · " .. C.Date(h.t) .. (h.by and (" by " .. h.by) or "") .. "|r")
   end
-  local joined, before = C:JoinInfo(rec)
-  if joined and before then
-    table.insert(hist, "Joined" .. MUTED .. " before " .. C.Date(joined) .. " (before Charter's first scan)|r")
-  elseif joined then
-    table.insert(hist, "Joined" .. MUTED .. " · " .. C.Date(joined) .. (rec.invitedBy and (", invited by " .. rec.invitedBy) or "") .. "|r")
-  end
   section(lines, "HISTORY")
   if #hist == 0 then table.insert(hist, MUTED .. "Nothing recorded yet.|r") end
   for _, h in ipairs(hist) do table.insert(lines, h) end
@@ -567,9 +543,9 @@ local function fillCard(rec)
   c.lfg:SetText(lfg and ("In LFG: " .. C.LFGText(lfg) .. (lfg.comment ~= "" and (" - " .. lfg.comment) or "")) or "")
 
   c.stats[1].value:SetText(rec.rankName or "?")
-  c.stats[2].value:SetText(C:JoinText(rec))
-  c.stats[3].value:SetText(rec.online and ("Online · " .. (rec.zone or "")) or C.Ago(rec.lastOnline))
-  c.stats[4].value:SetText(C:FieldValue(owner, "discord") or "not set")
+  c.stats[2].value:SetText(rec.online and ("Online · " .. (rec.zone or "")) or C.Ago(rec.lastOnline))
+  c.stats[3].value:SetText(C:FieldValue(owner, "discord") or "not set")
+  c.stats[4].value:SetText(C:FieldValue(owner, "role") or "not set")
 
   c.details:SetText(detailsText(rec))
   c.scrollChild:SetHeight(math.max(10, c.details:GetStringHeight() + 8))
@@ -578,7 +554,6 @@ local function fillCard(rec)
   c.btnProfile:SetEnabled(C:CanEdit(me, owner, "discord") and true or false)
   c.btnMain:SetShown(C:IsMine(rec))
   c.btnSetMain:SetShown(officer)
-  c.btnJoined:SetShown(officer)
   c.btnNotes:SetShown(officer)
   local sug = officer and not main and C:SuggestMain(rec)
   c.btnSetMain.text:SetText(sug and "Confirm main" or "Set main")
@@ -600,7 +575,6 @@ local function fillCard(rec)
       C:PromptSetMain(rec)
     end
   end)
-  c.btnJoined:SetScript("OnClick", function() C:PromptJoined(rec) end)
   local isMe = rec.guid == me
   c.btnPromote:SetShown(not isMe and C:CanGuildAction("promote"))
   c.btnDemote:SetShown(not isMe and C:CanGuildAction("demote"))

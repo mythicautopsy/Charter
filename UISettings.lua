@@ -104,7 +104,7 @@ function C:ExportRoster()
   local g = self:Guild()
   if not g then return end
   local officer = self:IAmOfficer()
-  local header = "Name,Level,Class,Rank,Main,Joined,Last online,Discord,Role,Plays,Professions,Guild note,Public note"
+  local header = "Name,Level,Class,Rank,Main,Last online,Discord,Role,Plays,Professions,Guild note,Public note"
   if officer then header = header .. ",Officer note,Officer note (game)" end
   local lines = { header }
   local function q(v) return '"' .. tostring(v or ""):gsub('"', '""') .. '"' end
@@ -114,11 +114,9 @@ function C:ExportRoster()
   for _, rec in ipairs(list) do
     local main = self:MainOf(rec)
     local owner = main or rec
-    local joined, before = self:JoinInfo(rec)
     local cells = {
       q(self.DisplayName(rec.name)), rec.level or "", q(rec.class), q(rec.rankName),
       q(main and self.DisplayName(main.name) or ""),
-      joined and ((before and "before " or "") .. date("%Y-%m-%d", joined)) or "",
       rec.online and "online" or (rec.lastOnline and date("%Y-%m-%d", rec.lastOnline) or ""),
       q(self:FieldValue(owner, "discord")), q(self:FieldValue(owner, "role")), q(self:FieldValue(owner, "plays")),
       q(self:ProfessionText(rec, "; ")), q(self:FieldValue(rec, "gnote")), q(rec.pnote),

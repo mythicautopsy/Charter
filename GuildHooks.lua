@@ -31,13 +31,8 @@ function C:AddTooltipLines(tt, rec)
       if sug then tt:AddLine(MUTED .. "Public note suggests: alt of " .. self.DisplayName(sug.name) .. "|r", 1, 1, 1, true) end
     end
   end
-  local joined = self:JoinInfo(rec)
   local last = rec.rankHistory and rec.rankHistory[#rec.rankHistory]
-  local line = joined and ("Joined " .. self:JoinText(rec):gsub("^Before", "before")) or nil
-  if last then
-    line = (line and (line .. " · ") or "") .. (last.to or "?") .. " since " .. self.Date(last.t)
-  end
-  if line then tt:AddLine(line, 0.8, 0.8, 0.8) end
+  if last then tt:AddLine((last.to or "?") .. " since " .. self.Date(last.t), 0.8, 0.8, 0.8) end
 
   local owner = self:PlayerOf(rec)
   local d, r, p = self:FieldValue(owner, "discord"), self:FieldValue(owner, "role"), self:FieldValue(owner, "plays")

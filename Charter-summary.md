@@ -130,6 +130,9 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   are split (F/M/L parts).
 
 ## Join dates
+- 30 Nov 2026: the author doesn't need join dates, so they are hidden
+  everywhere (roster, card, tooltips, export). The data is still collected
+  and synced (field "joined", JoinInfo/JoinText) in case it's wanted later.
 - The game's guild event log holds only the last 100 events; in The Monsoon
   Brigade (301 members) that is about two days. No API gives older join
   dates, so first-scan members show "Before <first scan>" (g.baselineAt,
@@ -151,6 +154,7 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 
 ## Changes
 ### 0.3.1 (not released yet)
+- Join dates hidden everywhere; Role replaces Joined on the card.
 - Guild actions through secure overlay buttons (invite was blocked).
 - "Before <first scan>" join dates for members who predate Charter.
 
