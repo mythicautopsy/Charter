@@ -153,7 +153,20 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.2 (not released yet)
+### 0.3.3 (not released yet)
+- Profession Master import (Professions.lua): reads PM_Data at login (3 s
+  after READY) and on /charter scan into g.pmProf[guid] = {profs, updated},
+  g.pmScanned. Node = the PM_Data entry holding our own roster name; the
+  "-Realm" suffix is taken from our own key (PM uses "-USPvE"). Recipe counts
+  from guildmates/own lists, levels only from ownLevels (our characters).
+  Charter's own "prof" field wins; PM fills members without it (fromPM).
+  Read only and pcall-guarded: PM_Data isn't PM's public API
+  (ProfessionMasterApi only covers the logged-in character). Probe line
+  "Profession Master:" reports loaded/api/realm/node/suffix/imported.
+- Open check: GetNormalizedRealmName on Forever vs PM's "USPvE".
+
+### 0.3.2 (released 30 Nov 2026; a typo tag 0.3.20beta also uploaded an
+in-between build to CurseForge)
 - Guild-key takeover rewritten: a ToggleGuildFrame post-hook takes over
   directly (whatever window opened); the window OnShow hook is the fallback
   and only acts on the guild view. Only the key hook toggles Charter (every press; a 0.75 s debounce there swallowed quick presses); the window hook only closes the game window and opens Charter if it's closed and no takeover in the last 0.75 s, since the game can reshow its window later and that used to close Charter (needing a second press); the game

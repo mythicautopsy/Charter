@@ -74,6 +74,8 @@ function C:RunProbe()
   -- 0.2.0 checks
   add("Guild window: " .. self:GuildWindowReport())
   add("Guild actions: " .. self:GuildActionsReport())
+  local okPM, pmReport = pcall(self.ProfessionMasterReport, self)
+  add("Profession Master: " .. tostring(pmReport) .. (okPM and "" or " (error)"))
   add("Professions API: GetProfessions=" .. tostring(GetProfessions ~= nil)
     .. " GetSkillLineInfo=" .. tostring(GetSkillLineInfo ~= nil))
   local okProf, prof = pcall(self.ReadMyProfessions, self)

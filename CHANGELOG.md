@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- Professions from Profession Master: if you have Profession Master installed, Charter reads the professions and recipe counts it knows for your guildmates each time you log in, so the roster, member cards, tooltips and profession filter show professions for people who don't run Charter. Professions shared through Charter (with skill levels) always come first. `/charter scan` re-reads them on demand.
+- Member cards show how many recipes each profession has, where known.
+
 ## 0.3.2
 
 - Fixed: pressing the guild key (J) opened the game's guild window (sometimes together with Charter) instead of Charter. Charter now takes over straight after the key, and closes the game's window again if it reopens a moment later (without closing Charter, so one press is enough).

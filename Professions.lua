@@ -49,14 +49,30 @@ function C:ReadMyProfessions()
   return table.concat(parts, ";")
 end
 
--- Decode a record's professions into { { name, rank, max }, ... }.
+-- Decode a record's professions into { { name, rank, max, recipes }, ... }.
+-- What the character shared through Charter comes first; for anyone who
+-- hasn't, what Profession Master knows about them fills the gap (no rank,
+-- since Profession Master only keeps recipe lists for other players).
 function C:Professions(rec)
   local v = self:FieldValue(rec, "prof")
   local out = {}
-  if not v then return out end
-  for part in tostring(v):gmatch("[^;]+") do
-    local name, rank, max = part:match("^([^:]+):(%d+):?(%d*)$")
-    if name then out[#out + 1] = { name = name, rank = tonumber(rank), max = tonumber(max) } end
+  local pm = self:PMEntry(rec)
+  local recipes = {}
+  if pm then
+    for _, p in ipairs(pm.profs) do recipes[p.name] = p.recipes end
+  end
+  if v then
+    for part in tostring(v):gmatch("[^;]+") do
+      local name, rank, max = part:match("^([^:]+):(%d+):?(%d*)$")
+      if name then
+        out[#out + 1] = { name = name, rank = tonumber(rank), max = tonumber(max), recipes = recipes[name] }
+      end
+    end
+  end
+  if #out == 0 and pm then
+    for _, p in ipairs(pm.profs) do
+      out[#out + 1] = { name = p.name, rank = p.rank, recipes = p.recipes, fromPM = true }
+    end
   end
   return out
 end
@@ -64,7 +80,7 @@ end
 function C:ProfessionText(rec, sep)
   local list = {}
   for _, p in ipairs(self:Professions(rec)) do
-    list[#list + 1] = p.name .. " " .. p.rank
+    list[#list + 1] = p.rank and (p.name .. " " .. p.rank) or p.name
   end
   return table.concat(list, sep or " · ")
 end
@@ -114,3 +130,178 @@ C:Listen("READY", schedule)
 C:On("SKILL_LINES_CHANGED", schedule)
 C:On("TRADE_SKILL_SHOW", schedule)
 C:On("CHAT_MSG_SKILL", schedule)
+
+-- Profession Master ------------------------------------------------------------------
+-- Profession Master (if installed) keeps the professions and recipe lists of
+-- every guildmate who runs it. Charter reads them once you log in (and on
+-- /charter scan) and keeps a copy, so the roster shows professions for
+-- people who don't run Charter. Read only: Charter never writes to it.
+-- Its saved data isn't an official interface, so every read is guarded and a
+-- change in its format just means nothing is imported.
+--   PM_Data[node].guildmates[name-realm][skillLineId] = { recipe ids }
+--   PM_Data[node].own[name-realm][skillLineId]        = { { skillId = ... } }
+--   PM_Data[node].ownLevels[name-realm][skillLineId]  = level (your characters)
+--   PM_Data[node].skillTimes[name-realm][skillLineId] = last update
+local PM_PROFESSIONS = {
+  [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking",
+  [171] = "Alchemy", [182] = "Herbalism", [185] = "Cooking", [186] = "Mining",
+  [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting",
+  [356] = "Fishing", [393] = "Skinning", [755] = "Jewelcrafting", [773] = "Inscription",
+}
+
+local NO_RECIPES = { Herbalism = true, Skinning = true, Fishing = true }
+
+local function count(t)
+  local n = 0
+  if type(t) == "table" then for _ in pairs(t) do n = n + 1 end end
+  return n
+end
+
+-- The Profession Master node holding this character, and the "-Realm" suffix
+-- it adds to names (taken from our own entry, so nothing is guessed).
+local function findNode(myName)
+  local data = rawget(_G, "PM_Data")
+  if type(data) ~= "table" then return nil, nil, "Profession Master data not loaded" end
+  local prefix = myName .. "-"
+  for nodeKey, node in pairs(data) do
+    if type(node) == "table" then
+      for _, field in ipairs({ "ownLevels", "own", "skillTimes", "guildmates" }) do
+        local list = node[field]
+        if type(list) == "table" then
+          for key in pairs(list) do
+            if type(key) == "string" then
+              if key == myName then return node, "", nodeKey end
+              if key:sub(1, #prefix) == prefix then return node, key:sub(#myName + 1), nodeKey end
+            end
+          end
+        end
+      end
+    end
+  end
+  return nil, nil, "this character isn't in Profession Master's data yet"
+end
+
+local function readCharacter(node, key)
+  local byId = {}
+  local function note(id, recipes)
+    local name = type(id) == "number" and PM_PROFESSIONS[id]
+    if not name then return end
+    byId[id] = byId[id] or { name = name }
+    if recipes and recipes > (byId[id].recipes or 0) then byId[id].recipes = recipes end
+  end
+  for _, field in ipairs({ "guildmates", "own" }) do
+    local profs = type(node[field]) == "table" and node[field][key]
+    if type(profs) == "table" then
+      for id, list in pairs(profs) do note(id, count(list)) end
+    end
+  end
+  local times = type(node.skillTimes) == "table" and node.skillTimes[key]
+  local updated = 0
+  if type(times) == "table" then
+    for id, t in pairs(times) do
+      note(id)
+      if type(t) == "number" and t > updated then updated = t end
+    end
+  end
+  local levels = type(node.ownLevels) == "table" and node.ownLevels[key]
+  if type(levels) == "table" then
+    for id, lvl in pairs(levels) do
+      note(id)
+      if byId[id] and type(lvl) == "number" then byId[id].rank = lvl end
+    end
+  end
+  local profs = {}
+  for _, p in pairs(byId) do
+    -- gathering professions have no real recipes to count
+    if p.recipes == 0 or NO_RECIPES[p.name] then p.recipes = nil end
+    profs[#profs + 1] = p
+  end
+  table.sort(profs, function(a, b) return a.name < b.name end)
+  return profs, updated
+end
+
+-- Rebuild the copy of Profession Master's data. Returns members matched, or
+-- nil and a reason.
+function C:ScanProfessionMaster()
+  local g = self:Guild()
+  local me = g and g.members[UnitGUID("player") or ""]
+  if not me then return nil, "roster not read yet" end
+  local node, suffix, why = findNode(me.name)
+  if not node then return nil, why end
+  local byKey = {}
+  for guid, rec in pairs(g.members) do byKey[self.NameKey(rec.name)] = guid end
+  local result, seen, matched = {}, {}, 0
+  for _, field in ipairs({ "guildmates", "own", "skillTimes", "ownLevels" }) do
+    local list = node[field]
+    if type(list) == "table" then
+      for key in pairs(list) do
+        if type(key) == "string" and not seen[key] then
+          seen[key] = true
+          local name = key
+          if suffix ~= "" and key:sub(-#suffix) == suffix then name = key:sub(1, #key - #suffix) end
+          local guid = byKey[self.NameKey(name)]
+          if guid then
+            local profs, updated = readCharacter(node, key)
+            if #profs > 0 then
+              result[guid] = { profs = profs, updated = updated }
+              matched = matched + 1
+            end
+          end
+        end
+      end
+    end
+  end
+  g.pmProf = result
+  g.pmScanned = self.Now()
+  return matched
+end
+
+function C:PMEntry(rec)
+  local g = self:Guild()
+  return g and g.pmProf and rec and g.pmProf[rec.guid] or nil
+end
+
+local function scanPM(manual)
+  local ok, matched, why = pcall(C.ScanProfessionMaster, C)
+  if not ok then
+    C:Debug("Profession Master import failed: " .. tostring(matched))
+    if manual then C:Print("Couldn't read Profession Master's data (it may have changed format).") end
+    return
+  end
+  if matched then
+    C:Debug("Profession Master: professions for " .. matched .. " members imported.")
+    if manual then C:Print("Profession Master: professions for " .. matched .. " members imported.") end
+    C:Fire("ROSTER_UPDATED")
+  elseif manual and rawget(_G, "PM_Data") then
+    C:Print("Profession Master: nothing imported (" .. tostring(why) .. ").")
+  end
+end
+C.ScanPM = scanPM
+
+-- every login, once the roster has been read
+local pmDone = false
+C:Listen("READY", function()
+  if pmDone then return end
+  pmDone = true
+  C_Timer.After(3, function() scanPM(false) end)
+end)
+
+function C:ProfessionMasterReport()
+  local api = rawget(_G, "ProfessionMasterApi")
+  local data = rawget(_G, "PM_Data")
+  local parts = { "loaded=" .. tostring(type(data) == "table"), "api=" .. tostring(api and api.Version) }
+  local g = self:Guild()
+  local me = g and g.members[UnitGUID("player") or ""]
+  parts[#parts + 1] = "realm=" .. tostring(GetNormalizedRealmName and GetNormalizedRealmName())
+  if me and type(data) == "table" then
+    local ok, node, suffix, keyOrWhy = pcall(findNode, me.name)
+    if ok and node then
+      parts[#parts + 1] = "node=" .. tostring(keyOrWhy) .. " suffix=" .. tostring(suffix)
+      parts[#parts + 1] = "guildmates=" .. count(node.guildmates)
+    else
+      parts[#parts + 1] = "node=none (" .. tostring(ok and keyOrWhy or node) .. ")"
+    end
+  end
+  if g and g.pmProf then parts[#parts + 1] = "imported=" .. count(g.pmProf) .. " " .. self.Ago(g.pmScanned) end
+  return table.concat(parts, " ")
+end

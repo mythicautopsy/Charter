@@ -489,7 +489,15 @@ local function detailsText(rec)
   if #profs > 0 then
     section(lines, "PROFESSIONS")
     for _, p in ipairs(profs) do
-      table.insert(lines, p.name .. MUTED .. "  " .. p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") .. "|r")
+      local detail = {}
+      if p.rank then detail[#detail + 1] = p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
+      if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
+      table.insert(lines, p.name .. MUTED .. "  " .. table.concat(detail, " · ") .. "|r")
+    end
+    if profs[1].fromPM then
+      local pm = C:PMEntry(rec)
+      local when = pm and pm.updated and pm.updated > 0 and (", updated " .. C.Ago(pm.updated)) or ""
+      table.insert(lines, MUTED .. "From Profession Master" .. when .. "|r")
     end
   end
 

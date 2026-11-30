@@ -22,7 +22,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - A member card with rank, last seen, profile, professions, alts, notes and rank history.
 - Mains and alts. Mark one of your characters as your main and your other characters on the same account link to it automatically when you log in on them.
 - Your profile (Discord name, role, play times) is shared with your guildmates. Your alts use the same profile.
-- Your professions and skill levels are shared automatically.
+- Your professions and skill levels are shared automatically. If you use Profession Master, Charter also shows the professions and recipe counts it knows for guildmates who don't run Charter, refreshed each time you log in.
 - See which guildmates are in the Looking For Group tool, and what they're looking for.
 - Private notes on anyone, which only you can see.
 - The game's public notes are shown and searchable.
@@ -42,7 +42,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - The newest change wins.
 - WoW Forever doesn't allow addon messages inside instances, so Charter waits and catches up when you leave.
 - Charter only logs that someone left after two full roster reads agree, so a partial roster from the server can't create false departures.
-- Professions and LFG details come from guildmates who run Charter. Guildmates without it show up in LFG only when you search the Looking For Group tool and they lead a listing.
+- Professions and LFG details come from guildmates who run Charter (professions also from Profession Master, if you have it). Guildmates without it show up in LFG only when you search the Looking For Group tool and they lead a listing.
 
 ## Commands
 

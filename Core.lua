@@ -1,7 +1,7 @@
 -- Charter: core setup, saved data, events and slash commands.
 local ADDON, C = ...
 
-C.VERSION = "0.3.2"
+C.VERSION = "0.3.3"
 C.PREFIX = "Charter"
 C.LOG_CAP = 1500
 
@@ -159,6 +159,7 @@ local function slash(msg)
   elseif msg == "scan" then
     C:RequestRoster(true)
     C:Print("Roster scan requested.")
+    if rawget(_G, "PM_Data") then C.ScanPM(true) end
   elseif msg == "sync" then
     C:StartSync(true)
   elseif msg == "guild" then
@@ -171,7 +172,7 @@ local function slash(msg)
   else
     C:Print("/charter - open the window")
     C:Print("/charter probe - report what guild data the client gives addons")
-    C:Print("/charter scan - rescan the guild roster now")
+    C:Print("/charter scan - rescan the guild roster now (and Profession Master's professions)")
     C:Print("/charter sync - ask guildmates for their data now")
     C:Print("/charter guild - open the game's own guild window")
     C:Print("/charter debug - toggle debug messages")
