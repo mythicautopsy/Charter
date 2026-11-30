@@ -241,7 +241,7 @@ function UI.ShowExport(title, text)
 end
 
 -- Main window ---------------------------------------------------------------------
-local W, H = 900, 660
+local W, H = 900, 600   -- 3:2, a landscape rectangle
 local MIN_H, MAX_H = 540, 1000
 local win
 
@@ -266,6 +266,11 @@ function C:BuildWindow()
   win = UI.Box(UIParent, col.bg)
   _G.CharterFrame = win
   local saved = self.db.window
+  -- 0.3.1 changed the default size; forget heights saved before that once
+  if (saved.sizeVersion or 0) < 2 then
+    saved.h = nil
+    saved.sizeVersion = 2
+  end
   win:SetSize(W, math.max(MIN_H, math.min(MAX_H, saved.h or H)))
   if saved.point then
     win:SetPoint(saved.point, UIParent, saved.relPoint or saved.point, saved.x or 0, saved.y or 0)
