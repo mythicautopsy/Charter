@@ -153,7 +153,7 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.1 (not released yet)
+### 0.3.1
 - Join dates hidden everywhere; Role replaces Joined on the card.
 - Guild actions through secure overlay buttons (invite was blocked).
 - "Before <first scan>" join dates for members who predate Charter.
