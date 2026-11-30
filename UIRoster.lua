@@ -4,13 +4,12 @@ local UI = C.UI
 local col = UI.colors
 
 local ROW_H = 24
-local LIST_W = 574
-local CHAT_H = 150
+local LIST_W = 266       -- guild list column on the right
+local CARD_W = 300       -- member card, shown beside the window
 local COLS = {
-  { key = "name",   label = "Name",             x = 26,  w = 214 },
-  { key = "level",  label = "Lvl",              x = 244, w = 34 },
-  { key = "rank",   label = "Rank",             x = 282, w = 118 },
-  { key = "seen",   label = "Zone",             x = 404, w = 166 },
+  { key = "name",   label = "Name", x = 26,  w = 146 },
+  { key = "level",  label = "Lvl",  x = 174, w = 26 },
+  { key = "rank",   label = "Rank", x = 202, w = 64 },
 }
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 
@@ -179,7 +178,8 @@ local function makeRow(parent, i)
       if rec then C:ShowNameMenu(self, rec) end
       return
     end
-    state.selected = self.guid
+    -- clicking the selected member again closes their card
+    state.selected = (state.selected ~= self.guid) and self.guid or nil
     C:RefreshRoster()
   end)
   r:SetScript("OnEnter", function(self)
@@ -190,6 +190,14 @@ local function makeRow(parent, i)
     if rec then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r")
+      local onlineChar = C:PlayerOnlineChar(rec)
+      if rec.online then
+        GameTooltip:AddLine("Online · " .. (rec.zone or ""), 0.5, 0.82, 0.55)
+      elseif onlineChar then
+        GameTooltip:AddLine("Online as " .. C.DisplayName(onlineChar.name) .. " · " .. (onlineChar.zone or ""), 0.5, 0.82, 0.55)
+      else
+        GameTooltip:AddLine("Last seen " .. C.Ago(rec.lastOnline), 0.55, 0.58, 0.63)
+      end
       if rec.pnote then GameTooltip:AddLine(rec.pnote, 1, 1, 1, true) end
       C:AddTooltipLines(GameTooltip, rec)
       GameTooltip:Show()
@@ -231,29 +239,6 @@ local function fillRow(r, item)
   r.cells.level:SetText(rec.level or "")
   r.cells.rank:SetText(rec.rankName or "")
 
-  local seen = r.cells.seen
-  local lfg, lfgChar = C:LFGStatus(rec), rec
-  if not lfg and not item.alt and state.group then lfg, lfgChar = C:PlayerLFG(rec) end
-  if state.notes then
-    seen:SetText(rec.pnote or "")
-    seen:SetTextColor(col.soft[1], col.soft[2], col.soft[3])
-  elseif lfg then
-    seen:SetText("LFG: " .. (lfg.activity ~= "" and lfg.activity or "listed"))
-    seen:SetTextColor(col.blue[1], col.blue[2], col.blue[3])
-  elseif rec.online then
-    seen:SetText(rec.zone or "Online")
-    seen:SetTextColor(col.good[1], col.good[2], col.good[3])
-  else
-    local onlineAlt = (not item.alt and state.group) and C:PlayerOnlineChar(rec) or nil
-    if onlineAlt then
-      seen:SetText("Online as " .. C.DisplayName(onlineAlt.name))
-      seen:SetTextColor(col.good[1], col.good[2], col.good[3])
-    else
-      seen:SetText(C.Ago(rec.lastOnline))
-      seen:SetTextColor(col.muted[1], col.muted[2], col.muted[3])
-    end
-  end
-
   -- alt status now lives in the name cell; details are on the member card
   local alts = C:AltsOf(rec)
   local nameText = C.DisplayName(rec.name)
@@ -264,7 +249,16 @@ local function fillRow(r, item)
   elseif #alts == 0 and not C:MainOf(rec) and C:IAmOfficer() and C:SuggestMain(rec) then
     nameText = nameText .. MUTED .. "  ?|r"
   end
+  -- online characters are bright, offline ones dimmed; LFG gets a blue tag
+  local online = rec.online or (not item.alt and state.group and C:PlayerOnlineChar(rec) ~= nil)
+  local lfg = C:LFGStatus(rec) or (not item.alt and state.group and C:PlayerLFG(rec))
+  if lfg then nameText = nameText .. "  |cff6fa8ffLFG|r" end
   r.cells.name:SetText(nameText)
+  local nc = online and col.text or col.muted
+  r.cells.name:SetTextColor(nc[1], nc[2], nc[3])
+  local oc = online and col.soft or col.muted
+  r.cells.level:SetTextColor(oc[1], oc[2], oc[3])
+  r.cells.rank:SetTextColor(oc[1], oc[2], oc[3])
   local canExpand = #alts > 0 and state.group and state.search == ""
   r.expand:SetShown(canExpand)
   if canExpand then
@@ -353,15 +347,32 @@ end
 -- Card ---------------------------------------------------------------------------
 local card
 
+local function placeCard()
+  local win = C:BuildWindow()
+  card:ClearAllPoints()
+  card:SetWidth(CARD_W)
+  -- open on the right of the window, or the left if there's no room
+  local right = win:GetRight()
+  local screen = UIParent:GetRight()
+  local scale = win:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  if right and screen and (right * scale + CARD_W + 8) > screen then
+    card:SetPoint("TOPRIGHT", win, "TOPLEFT", -6, 0)
+    card:SetPoint("BOTTOMRIGHT", win, "BOTTOMLEFT", -6, 0)
+  else
+    card:SetPoint("TOPLEFT", win, "TOPRIGHT", 6, 0)
+    card:SetPoint("BOTTOMLEFT", win, "BOTTOMRIGHT", 6, 0)
+  end
+end
+
 local function buildCard(parent)
-  card = UI.Box(parent, col.panel, col.panel)
-  card:SetPoint("TOPLEFT", parent, "TOPLEFT", 604, 0)
-  card:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
-  local edge = parent:CreateTexture(nil, "ARTWORK")
-  edge:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)
-  edge:SetWidth(1)
-  edge:SetPoint("TOPRIGHT", card, "TOPLEFT")
-  edge:SetPoint("BOTTOMRIGHT", card, "BOTTOMLEFT")
+  card = UI.Box(parent, col.panel, col.border)
+  card:Hide()
+  local close = CreateFrame("Button", nil, card, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -2, -2)
+  close:SetScript("OnClick", function()
+    state.selected = nil
+    C:RefreshRoster()
+  end)
 
   card.empty = UI.Text(card, 12, col.muted)
   card.empty:SetPoint("CENTER")
@@ -373,7 +384,7 @@ local function buildCard(parent)
 
   c.name = UI.Text(c, 16, col.text)
   c.name:SetPoint("TOPLEFT", 16, -14)
-  c.name:SetPoint("RIGHT", -16, 0)
+  c.name:SetPoint("RIGHT", -36, 0)
   c.nameHit = CreateFrame("Button", nil, c)
   c.nameHit:SetPoint("TOPLEFT", 12, -10)
   c.nameHit:SetPoint("RIGHT", -16, 0)
@@ -525,12 +536,13 @@ end
 local function fillCard(rec)
   local c = card.content
   if not rec then
-    c:Hide()
-    card.empty:Show()
+    card:Hide()
     return
   end
+  placeCard()
   card.empty:Hide()
   c:Show()
+  card:Show()
   local officer = C:IAmOfficer()
   local me = UnitGUID("player")
   local main = C:MainOf(rec)
@@ -601,14 +613,51 @@ end
 
 local function build(p)
   page = p
+
+  -- left: message of the day and guild chat --------------------------------------
+  local motd = UI.Box(p, col.well, col.well)
+  motd:SetPoint("TOPLEFT", 16, -12)
+  motd:SetPoint("TOPRIGHT", -(LIST_W + 32), -12)
+  motd:SetHeight(40)
+  local motdLabel = UI.Text(motd, 11, col.gold)
+  motdLabel:SetPoint("TOPLEFT", 10, -6)
+  motdLabel:SetText("MESSAGE OF THE DAY")
+  p.motd = UI.Text(motd, 12, col.text)
+  p.motd:SetPoint("TOPLEFT", 10, -21)
+  p.motd:SetPoint("RIGHT", -84, 0)
+  p.motdEdit = UI.Button(motd, "Edit", 64, 24)
+  p.motdEdit:SetPoint("RIGHT", -8, 0)
+  p.motdEdit:SetScript("OnClick", function()
+    UI.Prompt("Message of the day", {
+      { label = "Shown to everyone in the guild when they log in", value = C:GetMOTD(), max = 128 },
+    }, function(v) C:SetMOTD(v[1]) end)
+  end)
+
+  -- the chat and the card are built separately, so a problem in either can't
+  -- stop the member list from showing
+  local okChat, chatErr = pcall(function()
+    p.chat = C:BuildChatPanel(p)
+    p.chat:SetPoint("TOPLEFT", 16, -58)
+    p.chat:SetPoint("BOTTOMRIGHT", -(LIST_W + 32), 12)
+  end)
+  if not okChat then
+    p.chat = nil
+    C:ReportError("the roster's chat", chatErr)
+  end
+
+  -- right: the guild list ---------------------------------------------------------
   local list = CreateFrame("Frame", nil, p)
-  list:SetPoint("TOPLEFT", 16, -12)
-  list:SetPoint("BOTTOMLEFT", 16, 12)
+  list:SetPoint("TOPRIGHT", -16, -12)
+  list:SetPoint("BOTTOMRIGHT", -16, 12)
   list:SetWidth(LIST_W)
   p.list = list
+  local divider = p:CreateTexture(nil, "ARTWORK")
+  divider:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)
+  divider:SetWidth(1)
+  divider:SetPoint("TOPRIGHT", list, "TOPLEFT", -8, 0)
+  divider:SetPoint("BOTTOMRIGHT", list, "BOTTOMLEFT", -8, 0)
 
-  -- row 1: search, profession, notes column
-  local search = UI.EditBox(list, 214, 26)
+  local search = UI.EditBox(list, LIST_W, 26)
   search:SetPoint("TOPLEFT")
   search.placeholder:SetText("Search names, notes, Discord")
   search.edit:SetScript("OnTextChanged", function(self)
@@ -618,8 +667,23 @@ local function build(p)
     C:RefreshRoster()
   end)
 
-  local prof = UI.Button(list, "Profession: all", 150, 26)
-  prof:SetPoint("LEFT", search, "RIGHT", 8, 0)
+  p.chips = {}
+  local defs = {
+    { "online",   "Online",   58, "Only members online now." },
+    { "lfg",      "In LFG",   56, "Members listed in the Looking For Group tool." },
+    { "inactive", "Inactive", 64, "Players with no character online for longer than the inactive threshold in Settings." },
+    { "unlinked", "Unlinked", 70, "Officers: members with no main or alts set. A ? after a name means their public note suggests a main." },
+  }
+  local prev
+  for _, d in ipairs(defs) do
+    local b = chip(list, d[2], d[3], d[1], d[4])
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("TOPLEFT", 0, -32) end
+    p.chips[d[1]] = b
+    prev = b
+  end
+
+  local prof = UI.Button(list, "Profession: all", LIST_W, 24)
+  prof:SetPoint("TOPLEFT", 0, -62)
   prof:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   prof.tip = "Click to cycle through the professions in your guild. Right-click to clear."
   prof:SetScript("OnClick", function(_, button)
@@ -637,47 +701,22 @@ local function build(p)
     C:RefreshRoster()
   end)
   prof.style = "chip"
+  prof:Paint()
 
-  local notes = chip(list, "Notes column", 104, "notes", "Show the game's public note instead of zone / last seen.")
-  notes:SetPoint("LEFT", prof, "RIGHT", 8, 0)
-
-  local chatChip = UI.Button(list, "Chat", 66, 26, "chip")
-  chatChip:SetPoint("LEFT", notes, "RIGHT", 8, 0)
-  chatChip.tip = "Show or hide guild chat under the roster."
-  chatChip:SetScript("OnClick", function()
-    C.db.settings.rosterChat = not C.db.settings.rosterChat
-    C:LayoutRosterChat()
-    C:RefreshRoster()
-  end)
-  p.chatChip = chatChip
-
-  -- row 2: filters
-  p.chips = {}
-  local defs = {
-    { "online",   "Online",     64, "Only members online now." },
-    { "lfg",      "In LFG",     68, "Members listed in the Looking For Group tool." },
-    { "inactive", "Inactive",   72, "Players with no character online for longer than the inactive threshold in Settings." },
-    { "unlinked", "Unlinked",   76, "Officers: members with no main or alts set. A ? after a name means their public note suggests a main." },
-  }
-  local prev
-  for _, d in ipairs(defs) do
-    local b = chip(list, d[2], d[3], d[1], d[4])
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("TOPLEFT", 0, -34) end
-    p.chips[d[1]] = b
-    prev = b
-  end
-
-  -- column headers (click to sort)
+  -- column headers: click to sort, again to reverse, right-click for online first
   p.headers = {}
   for _, def in ipairs(COLS) do
     local h = CreateFrame("Button", nil, list)
     h:SetSize(def.w, 18)
-    h:SetPoint("TOPLEFT", def.x, -68)
+    h:SetPoint("TOPLEFT", def.x, -94)
     h.text = UI.Text(h, 11, col.muted)
     h.text:SetPoint("LEFT")
     h.text:SetText(def.label:upper())
-    h:SetScript("OnClick", function()
-      if state.sort == def.key then
+    h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    h:SetScript("OnClick", function(_, button)
+      if button == "RightButton" then
+        state.sort, state.desc = "seen", false
+      elseif state.sort == def.key then
         state.desc = not state.desc
       else
         state.sort, state.desc = def.key, false
@@ -687,7 +726,7 @@ local function build(p)
     end)
     h:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
-      GameTooltip:SetText("Click to sort by this column; click again to reverse.", 1, 1, 1, 1, true)
+      GameTooltip:SetText("Click to sort; click again to reverse. Right-click to go back to online and LFG first.", 1, 1, 1, 1, true)
       GameTooltip:Show()
     end)
     h:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -695,8 +734,8 @@ local function build(p)
   end
 
   local area = CreateFrame("Frame", nil, list)
-  area:SetPoint("TOPLEFT", 0, -88)
-  area:SetPoint("RIGHT", 0, 0)
+  area:SetPoint("TOPLEFT", 0, -114)
+  area:SetPoint("BOTTOMRIGHT", 0, 22)
   area:EnableMouseWheel(true)
   area:SetScript("OnMouseWheel", function(_, delta)
     state.offset = math.max(0, state.offset - delta * 3)
@@ -705,25 +744,13 @@ local function build(p)
   p.area = area
 
   p.footer = UI.Text(list, 11, col.muted)
-
-  -- the chat strip and the card are built separately, so a problem in either
-  -- can't stop the member list from showing
-  local okChat, chatErr = pcall(function()
-    p.chat = C:BuildChatPanel(list)
-    p.chat:SetPoint("BOTTOMLEFT", 0, 0)
-    p.chat:SetPoint("BOTTOMRIGHT", 0, 0)
-    p.chat:SetHeight(CHAT_H)
-  end)
-  if not okChat then
-    p.chat = nil
-    C:ReportError("the roster's chat strip", chatErr)
-  end
+  p.footer:SetPoint("BOTTOMLEFT", 0, 4)
+  p.footer:SetWidth(LIST_W)
 
   p.scrollbar = area:CreateTexture(nil, "OVERLAY")
   p.scrollbar:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)
   p.scrollbar:SetWidth(3)
 
-  C:LayoutRosterChat()
   local okCard, cardErr = pcall(buildCard, p)
   if not okCard then
     card = nil
@@ -731,23 +758,12 @@ local function build(p)
   end
 end
 
--- Place the roster rows and footer above the chat strip, or use the full height.
-function C:LayoutRosterChat()
-  if not page then return end
-  local on = self.db.settings.rosterChat ~= false and page.chat ~= nil
-  if page.chat then page.chat:SetShown(on) end
-  UI.SetActive(page.chatChip, on)
-  local bottom = on and (CHAT_H + 6) or 0
-  page.area:ClearAllPoints()
-  page.area:SetPoint("TOPLEFT", 0, -88)
-  page.area:SetPoint("BOTTOMRIGHT", 0, bottom + 22)
-  page.footer:ClearAllPoints()
-  page.footer:SetPoint("BOTTOMLEFT", 0, bottom + 4)
-end
-
 function C:RefreshRoster()
   if not page then return end
   if page.chat then pcall(page.chat.Refresh, page.chat) end
+  local motd = self:GetMOTD()
+  page.motd:SetText(motd ~= "" and motd or "|cff8d93a0No message of the day.|r")
+  page.motdEdit:SetShown(self:CanEditMOTD())
   page.chips.unlinked:SetShown(self:IAmOfficer())
   local total, players = buildItems()
   local areaH = page.area:GetHeight()
@@ -768,7 +784,6 @@ function C:RefreshRoster()
     local c = active and col.gold or col.muted
     h.text:SetTextColor(c[1], c[2], c[3])
     local label = def.label:upper()
-    if def.key == "seen" and state.notes then label = "PUBLIC NOTE" end
     h.text:SetText(label .. (active and (state.desc and " ^" or " v") or ""))
   end
 
@@ -786,17 +801,14 @@ function C:RefreshRoster()
   if total == 0 then
     page.footer:SetText(IsInGuild() and "Reading the roster... (type /charter scan if this stays empty)" or "You're not in a guild.")
   elseif state.group and state.search == "" then
-    page.footer:SetText("Showing " .. players .. " players · " .. total .. " characters in the guild")
+    page.footer:SetText(players .. " players · " .. total .. " characters")
   else
-    page.footer:SetText("Showing " .. players .. " of " .. total .. " characters")
+    page.footer:SetText(players .. " of " .. total .. " characters")
   end
 
+  -- the card only shows while a member is selected
   local g = self:Guild()
   local rec = g and state.selected and g.members[state.selected]
-  if not rec and g then
-    rec = g.members[UnitGUID("player") or ""]
-    if rec then state.selected = rec.guid end
-  end
   if card then
     local ok, err = pcall(fillCard, rec)
     if not ok then self:ReportError("the member card", err) end
@@ -804,3 +816,4 @@ function C:RefreshRoster()
 end
 
 C:RegisterPage("roster", build, function() C:RefreshRoster() end)
+C:Listen("GUILD_TEXT_UPDATED", function() C:RefreshRoster() end)

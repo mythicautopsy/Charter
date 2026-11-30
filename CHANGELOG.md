@@ -2,8 +2,9 @@
 
 ## 0.3.1
 
+- New Roster layout: guild chat and the message of the day fill the left side, and the guild list sits on the right. Click a member to open their card beside the window (click again, or the X, to close it). Online members are bright, offline ones dimmed, and members in the Looking For Group tool get a blue LFG tag; hover a name for their zone or when they were last seen.
 - Join dates are no longer shown anywhere (roster, member card, tooltips, export).
-- Simpler roster: the Joined and Alts columns are gone (alts are on the member card), giving names, ranks and zones more room. Alts are always grouped under their main (the Group alts button is gone); click the + at the left of a row to show them. The Zone column header no longer says "last seen" (offline members still show when they were last online).
+- Simpler roster: the Joined and Alts columns are gone (alts are on the member card), giving names, ranks and zones more room. Alts are always grouped under their main (the Group alts button is gone); click the + at the left of a row to show them.
 - Fixed: the roster could show no members after the guild action buttons were added. A problem in the chat strip or member card can no longer blank the list, and any error is printed in chat.
 - Right-click any name in Charter (roster rows, the member card's name, and names in guild chat) for Whisper, Invite to group, Add friend, Ignore and Copy character name. Officers also get Create public note, Create officer note, Set main, and Promote, Demote and Remove (each asks to confirm). Left-click a name in chat to whisper.
 - "Copy character name" also in the game's guild window right-click menu, with a small copy box that closes once you've copied.
