@@ -117,36 +117,117 @@ C:On("PLAYER_REGEN_ENABLED", function()
   end
 end)
 
--- Remove: Charter's own confirmation, whose Remove button is secure.
-local confirm
-function C:ConfirmRemove(rec)
-  if not confirm then
-    local UI, col = C.UI, C.UI.colors
-    confirm = UI.Box(UIParent, col.bg, col.gold)
-    confirm:SetFrameStrata("DIALOG")
-    confirm:SetSize(340, 110)
-    confirm:SetPoint("CENTER", 0, 120)
-    confirm:EnableMouse(true)
-    confirm.text = UI.Text(confirm, 13, col.text)
-    confirm.text:SetPoint("TOPLEFT", 16, -18)
-    confirm.text:SetPoint("RIGHT", -16, 0)
-    confirm.text:SetWordWrap(true)
-    confirm.remove = UI.Button(confirm, "Remove", 100, 26, "primary")
-    confirm.remove:SetPoint("BOTTOMRIGHT", -16, 14)
-    confirm.cancel = UI.Button(confirm, "Cancel", 90, 26)
-    confirm.cancel:SetPoint("RIGHT", confirm.remove, "LEFT", -8, 0)
-    confirm.cancel:SetScript("OnClick", function() confirm:Hide() end)
-    C:SecureOverlay(confirm.remove, "remove", function() confirm:Hide() end)
-    tinsert(UISpecialFrames, "CharterRemoveConfirm")
-    _G.CharterRemoveConfirm = confirm
-  end
+-- Confirmations whose action button is secure (used by Remove, and by the
+-- right-click menu, whose own entries can't be secure).
+local CONFIRM = {
+  remove  = { button = "Remove",  text = "Remove %s from the guild?" },
+  promote = { button = "Promote", text = "Promote %s one rank?" },
+  demote  = { button = "Demote",  text = "Demote %s one rank?" },
+  invite  = { button = "Invite",  text = "Invite %s to the guild?" },
+}
+local confirms = {}
+
+function C:ConfirmGuildAction(kind, name)
+  if not name or name == "" then return end
   if InCombatLockdown() then
     self:Print("Guild actions are unavailable in combat.")
     return
   end
-  confirm.text:SetText("Remove " .. self.DisplayName(rec.name) .. " from the guild?")
-  confirm:Show()
-  self:SetSecureTarget(confirm.remove, rec.name)
+  local d = confirms[kind]
+  if not d then
+    local UI, col = C.UI, C.UI.colors
+    d = UI.Box(UIParent, col.bg, col.gold)
+    d:SetFrameStrata("DIALOG")
+    d:SetSize(340, 110)
+    d:SetPoint("CENTER", 0, 120)
+    d:EnableMouse(true)
+    d.text = UI.Text(d, 13, col.text)
+    d.text:SetPoint("TOPLEFT", 16, -18)
+    d.text:SetPoint("RIGHT", -16, 0)
+    d.text:SetWordWrap(true)
+    d.ok = UI.Button(d, CONFIRM[kind].button, 100, 26, "primary")
+    d.ok:SetPoint("BOTTOMRIGHT", -16, 14)
+    d.cancel = UI.Button(d, "Cancel", 90, 26)
+    d.cancel:SetPoint("RIGHT", d.ok, "LEFT", -8, 0)
+    d.cancel:SetScript("OnClick", function() d:Hide() end)
+    C:SecureOverlay(d.ok, kind, function() d:Hide() end)
+    local frameName = "CharterConfirm" .. kind
+    _G[frameName] = d
+    tinsert(UISpecialFrames, frameName)
+    confirms[kind] = d
+  end
+  for _, other in pairs(confirms) do if other ~= d then other:Hide() end end
+  d.text:SetText(string.format(CONFIRM[kind].text, self.DisplayName(name)))
+  d:Show()
+  self:SetSecureTarget(d.ok, name)
+end
+
+function C:ConfirmRemove(rec)
+  self:ConfirmGuildAction("remove", rec.name)
+end
+
+-- Right-click menu for any name in Charter --------------------------------------------
+local function whisper(name)
+  local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+  if send then
+    send(name)
+  else
+    C:Print("Type /w " .. name .. " to whisper.")
+  end
+end
+
+local function groupInvite(name)
+  local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+  if not fn then return end
+  local ok, err = pcall(fn, name)
+  if not ok then C:Print("The game didn't allow that: " .. tostring(err)) end
+end
+
+local function friendCall(fnName, name)
+  local fn = C_FriendList and C_FriendList[fnName]
+  if fn then pcall(fn, name) end
+end
+
+-- rec may be nil (for example a chat name of someone who left); name is then used.
+function C:ShowNameMenu(owner, rec, name)
+  name = (rec and rec.name) or name
+  if not name or name == "" or not MenuUtil or not MenuUtil.CreateContextMenu then return end
+  local display = self.DisplayName(name)
+  local officer = self:IAmOfficer()
+  local isMe = rec and rec.guid == UnitGUID("player")
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle(display)
+    if not isMe then
+      root:CreateButton("Whisper", function() whisper(name) end)
+      local inv = root:CreateButton("Invite to group", function() groupInvite(name) end)
+      if rec and not rec.online and inv.SetEnabled then inv:SetEnabled(false) end
+    end
+    if rec then
+      root:CreateButton("Open in Charter", function() C:OpenMember(rec) end)
+      root:CreateButton("My private note...", function() C:PromptPrivateNote(rec) end)
+      if officer then
+        root:CreateButton("Guild & officer notes...", function() C:PromptNotes(rec) end)
+        root:CreateButton("Set main...", function() C:PromptSetMain(rec) end)
+        root:CreateButton("Join date...", function() C:PromptJoined(rec) end)
+      end
+      if not isMe and (C:CanGuildAction("promote") or C:CanGuildAction("demote") or C:CanGuildAction("remove")) then
+        root:CreateDivider()
+        if C:CanGuildAction("promote") then root:CreateButton("Promote...", function() C:ConfirmGuildAction("promote", name) end) end
+        if C:CanGuildAction("demote") then root:CreateButton("Demote...", function() C:ConfirmGuildAction("demote", name) end) end
+        if C:CanGuildAction("remove") then root:CreateButton("Remove from guild...", function() C:ConfirmGuildAction("remove", name) end) end
+      end
+    elseif not isMe and C:CanGuildAction("invite") then
+      root:CreateButton("Invite to guild...", function() C:ConfirmGuildAction("invite", name) end)
+    end
+    if not isMe then
+      root:CreateDivider()
+      root:CreateButton("Add friend", function() friendCall("AddFriend", name) end)
+      root:CreateButton("Ignore", function() friendCall("AddIgnore", name) end)
+    end
+    root:CreateButton("Copy name", function()
+      C.UI.ShowExport("Copy name", name)
+    end)
+  end)
 end
 
 -- Message of the day and guild information ----------------------------------------------

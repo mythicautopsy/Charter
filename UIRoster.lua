@@ -163,7 +163,14 @@ local function makeRow(parent, i)
       C:RefreshRoster()
     end
   end)
-  r:SetScript("OnClick", function(self)
+  r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  r:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      local g = C:Guild()
+      local rec = g and self.guid and g.members[self.guid]
+      if rec then C:ShowNameMenu(self, rec) end
+      return
+    end
     state.selected = self.guid
     C:RefreshRoster()
   end)
@@ -361,6 +368,11 @@ local function buildCard(parent)
   c.name = UI.Text(c, 16, col.text)
   c.name:SetPoint("TOPLEFT", 16, -14)
   c.name:SetPoint("RIGHT", -16, 0)
+  c.nameHit = CreateFrame("Button", nil, c)
+  c.nameHit:SetPoint("TOPLEFT", 12, -10)
+  c.nameHit:SetPoint("RIGHT", -16, 0)
+  c.nameHit:SetHeight(24)
+  c.nameHit:RegisterForClicks("RightButtonUp")
   c.sub = UI.Text(c, 11, col.muted)
   c.sub:SetPoint("TOPLEFT", 16, -36)
   c.sub:SetPoint("RIGHT", -16, 0)
@@ -553,6 +565,7 @@ local function fillCard(rec)
   c.btnSetMain.tip = sug and ("Their public note suggests " .. C.DisplayName(sug.name) .. ". Click to link; Shift-click to choose another main.")
     or "Officers: set which character this one is an alt of."
 
+  c.nameHit:SetScript("OnClick", function(self) C:ShowNameMenu(self, rec) end)
   c.btnProfile:SetScript("OnClick", function() C:PromptProfile(rec) end)
   c.btnMain:SetScript("OnClick", function()
     C:SetAccountMain(rec)

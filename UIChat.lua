@@ -21,6 +21,8 @@ function C.ChatFormat(m)
   local g = C:Guild()
   local rec = g and m.guid and g.members[m.guid]
   local who = rec and ("|c" .. C.ClassHex(rec.class) .. C.DisplayName(m.sender) .. "|r") or C.DisplayName(m.sender)
+  -- clickable name: left-click whispers, right-click opens Charter's menu
+  who = "|Haddon:Charter:" .. (m.sender or "") .. "|h" .. who .. "|h"
   local tag = m.channel == "OFFICER" and "[O] " or ""
   return "|cff8d93a0" .. date("%H:%M", m.t) .. "|r |c" .. hex .. tag .. "|r" .. who .. ": |c" .. hex .. m.text .. "|r"
 end
@@ -37,8 +39,20 @@ local function store(channel, text, sender, guid)
 end
 
 -- Register a ScrollingMessageFrame to receive chat, filled with this session's history.
+local function onNameClick(frame, link, _, button)
+  local name = link:match("^addon:Charter:(.+)$")
+  if not name then return end
+  if button == "RightButton" then
+    C:ShowNameMenu(frame, C:FindByName(name), name)
+  else
+    local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+    if send then send(name) end
+  end
+end
+
 function C:AddChatSink(frame)
   table.insert(C.chatSinks, frame)
+  frame:SetScript("OnHyperlinkClick", onNameClick)
   for _, m in ipairs(C.chatLog) do
     if m.channel == "GUILD" or C:IAmOfficer() then frame:AddMessage(C.ChatFormat(m)) end
   end

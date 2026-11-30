@@ -2,6 +2,7 @@
 
 ## 0.3.1
 
+- Right-click any name in Charter (roster rows, the member card's name, and names in guild chat) for Whisper, Invite to group, Open in Charter, notes, Add friend, Ignore and Copy name. Officers also get Set main, Join date, and Promote, Demote and Remove (each asks to confirm). Left-click a name in chat to whisper.
 - Invite, Promote, Demote and Remove now work. WoW Forever blocks addons from doing these directly, so Charter's buttons now run the game's own commands (/ginvite, /gpromote, /gdemote, /gremove) when you click them. They're unavailable in combat. Press Invite with the mouse; Enter only finishes typing the name.
 - Members who were already in the guild before Charter's first scan, and whose join date the game no longer remembers, now show "Before <date of first scan>" instead of "unknown".
 
