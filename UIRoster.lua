@@ -292,6 +292,18 @@ function C:PromptNotes(rec)
   end, "The game's own public and officer notes can't be changed by addons; these are Charter's notes.")
 end
 
+function C:PromptPublicNote(rec)
+  UI.Prompt("Public note on " .. self.DisplayName(rec.name), {
+    { label = "Everyone in the guild running Charter sees this", value = self:FieldValue(rec, "gnote"), max = 150, placeholder = "e.g. Class lead - Hunters" },
+  }, function(v) C:EditField(rec, "gnote", v[1]) end)
+end
+
+function C:PromptOfficerNote(rec)
+  UI.Prompt("Officer note on " .. self.DisplayName(rec.name), {
+    { label = "Only officers see this", value = self:FieldValue(rec, "onote"), max = 150 },
+  }, function(v) C:EditField(rec, "onote", v[1]) end)
+end
+
 function C:PromptSetMain(rec)
   local main = self:MainOf(rec)
   local sug = self:SuggestMain(rec)

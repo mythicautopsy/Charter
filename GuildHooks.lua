@@ -179,10 +179,10 @@ function C:HookMenus()
       if not rec then return end
       root:CreateDivider()
       root:CreateTitle("Charter")
-      root:CreateButton("My private note...", function() C:PromptPrivateNote(rec) end)
       root:CreateButton("Copy character name", function() C:CopyName(rec.name) end)
       if C:IAmOfficer() then
-        root:CreateButton("Guild & officer notes...", function() C:PromptNotes(rec) end)
+        root:CreateButton("Create public note...", function() C:PromptPublicNote(rec) end)
+        root:CreateButton("Create officer note...", function() C:PromptOfficerNote(rec) end)
         root:CreateButton("Set main...", function() C:PromptSetMain(rec) end)
       end
     end)

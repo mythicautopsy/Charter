@@ -258,11 +258,10 @@ function C:ShowNameMenu(owner, rec, name)
       if rec and not rec.online and inv.SetEnabled then inv:SetEnabled(false) end
     end
     if rec then
-      root:CreateButton("My private note...", function() C:PromptPrivateNote(rec) end)
       if officer then
-        root:CreateButton("Guild & officer notes...", function() C:PromptNotes(rec) end)
+        root:CreateButton("Create public note...", function() C:PromptPublicNote(rec) end)
+        root:CreateButton("Create officer note...", function() C:PromptOfficerNote(rec) end)
         root:CreateButton("Set main...", function() C:PromptSetMain(rec) end)
-        root:CreateButton("Join date...", function() C:PromptJoined(rec) end)
       end
       if not isMe and (C:CanGuildAction("promote") or C:CanGuildAction("demote") or C:CanGuildAction("remove")) then
         root:CreateDivider()

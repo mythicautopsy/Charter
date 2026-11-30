@@ -4,7 +4,7 @@
 
 - Simpler roster: the Joined and Alts columns are gone (both are on the member card), giving names, ranks and zones more room. Alts are always grouped under their main (the Group alts button is gone); click the + at the left of a row to show them. The Zone column header no longer says "last seen" (offline members still show when they were last online).
 - Fixed: the roster could show no members after the guild action buttons were added. A problem in the chat strip or member card can no longer blank the list, and any error is printed in chat.
-- Right-click any name in Charter (roster rows, the member card's name, and names in guild chat) for Whisper, Invite to group, notes, Add friend, Ignore and Copy character name. Officers also get Set main, Join date, and Promote, Demote and Remove (each asks to confirm). Left-click a name in chat to whisper.
+- Right-click any name in Charter (roster rows, the member card's name, and names in guild chat) for Whisper, Invite to group, Add friend, Ignore and Copy character name. Officers also get Create public note, Create officer note, Set main, and Promote, Demote and Remove (each asks to confirm). Left-click a name in chat to whisper.
 - "Copy character name" also in the game's guild window right-click menu, with a small copy box that closes once you've copied.
 - Invite, Promote, Demote and Remove now work. WoW Forever blocks addons from doing these directly, so Charter's buttons now run the game's own commands (/ginvite, /gpromote, /gdemote, /gremove) when you click them. They're unavailable in combat. Press Invite with the mouse; Enter only finishes typing the name.
 - Members who were already in the guild before Charter's first scan, and whose join date the game no longer remembers, now show "Before <date of first scan>" instead of "unknown".
@@ -20,7 +20,7 @@
 ## 0.2.0
 
 - Guild tab: hovering a member in the game's guild window shows Charter's details (main or alts, join date, rank, profile, professions, LFG status and notes).
-- Guild tab: right-click a member for Open in Charter, your private note, and (officers) guild and officer notes and Set main.
+- Guild tab: right-click a member for Charter's notes and (officers) Set main.
 - A Charter button on the game's guild window.
 - Notes: guild notes (officers write them, everyone sees them) and private notes (only you), alongside officer notes.
 - The game's public notes are shown on member cards, in tooltips, in search and as an optional roster column. Officers also see the game's officer notes.
