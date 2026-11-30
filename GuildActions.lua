@@ -405,7 +405,11 @@ end
 local lastTakeover = 0
 local function takeOver(source, guildOnly)
   if not replacing() then
-    C:Debug("Guild key (" .. source .. "): not replacing (setting off, combat, or game window asked for).")
+    local why = {}
+    if not (C.db and C.db.settings.replaceGuild) then why[#why + 1] = "setting off" end
+    if C.allowGameGuild then why[#why + 1] = "game window asked for" end
+    if InCombatLockdown() then why[#why + 1] = "in combat" end
+    C:Debug("Guild key (" .. source .. "): not replacing (" .. (#why > 0 and table.concat(why, ", ") or "unknown") .. ").")
     return
   end
   if guildOnly and not isGuildView() then
