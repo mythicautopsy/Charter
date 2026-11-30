@@ -4,12 +4,13 @@ local UI = C.UI
 local col = UI.colors
 
 local ROW_H = 24
-local LIST_W = 266       -- guild list column on the right
+local LIST_W = 320       -- guild list column on the right
 local CARD_W = 300       -- member card, shown beside the window
 local COLS = {
-  { key = "name",   label = "Name", x = 26,  w = 146 },
-  { key = "level",  label = "Lvl",  x = 174, w = 26 },
-  { key = "rank",   label = "Rank", x = 202, w = 64 },
+  { key = "name",   label = "Name",  x = 26,  w = 120 },
+  { key = "class",  label = "Class", x = 150, w = 62 },
+  { key = "level",  label = "Lvl",   x = 214, w = 24 },
+  { key = "rank",   label = "Rank",  x = 242, w = 78 },
 }
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 
@@ -74,6 +75,12 @@ local SORTS = {
     return byName(a, b)
   end,
 }
+SORTS.class = function(a, b)
+  local ca, cb = C.ClassName(a.class), C.ClassName(b.class)
+  if ca ~= cb then return ca < cb end
+  if a.level ~= b.level then return (a.level or 0) > (b.level or 0) end
+  return byName(a, b)
+end
 SORTS.alts = function(a, b)
   local na, nb = #C:AltsOf(a), #C:AltsOf(b)
   if na ~= nb then return na > nb end
@@ -259,6 +266,11 @@ local function fillRow(r, item)
   local oc = online and col.soft or col.muted
   r.cells.level:SetTextColor(oc[1], oc[2], oc[3])
   r.cells.rank:SetTextColor(oc[1], oc[2], oc[3])
+  -- class in its own colour, dimmed when offline
+  local cr, cg, cb = C.ClassColor(rec.class)
+  local dim = online and 1 or 0.55
+  r.cells.class:SetText(C.ClassName(rec.class))
+  r.cells.class:SetTextColor(cr * dim, cg * dim, cb * dim)
   local canExpand = #alts > 0 and state.group and state.search == ""
   r.expand:SetShown(canExpand)
   if canExpand then
@@ -669,10 +681,10 @@ local function build(p)
 
   p.chips = {}
   local defs = {
-    { "online",   "Online",   58, "Only members online now." },
-    { "lfg",      "In LFG",   56, "Members listed in the Looking For Group tool." },
-    { "inactive", "Inactive", 64, "Players with no character online for longer than the inactive threshold in Settings." },
-    { "unlinked", "Unlinked", 70, "Officers: members with no main or alts set. A ? after a name means their public note suggests a main." },
+    { "online",   "Online",   70, "Only members online now." },
+    { "lfg",      "In LFG",   70, "Members listed in the Looking For Group tool." },
+    { "inactive", "Inactive", 76, "Players with no character online for longer than the inactive threshold in Settings." },
+    { "unlinked", "Unlinked", 86, "Officers: members with no main or alts set. A ? after a name means their public note suggests a main." },
   }
   local prev
   for _, d in ipairs(defs) do

@@ -126,3 +126,12 @@ function C.VersionNewer(a, b)
   end
   return false
 end
+
+-- Localised class name ("Hunter") from the class file name ("HUNTER").
+function C.ClassName(classFile)
+  if not classFile then return "" end
+  local names = LOCALIZED_CLASS_NAMES_MALE
+  local n = names and names[classFile]
+  if n then return n end
+  return classFile:sub(1, 1) .. classFile:sub(2):lower()
+end
