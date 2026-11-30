@@ -154,8 +154,15 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 
 ## Changes
 ### 0.3.2 (not released yet)
-- Guild-key takeover closes the game's window again if it reopens within
-  0.75 s, and falls back to Hide() if HideUIPanel doesn't close it.
+- Guild-key takeover rewritten: a ToggleGuildFrame post-hook takes over
+  directly (whatever window opened); the window OnShow hook is the fallback
+  and only acts on the guild view. One Charter toggle per 0.75 s; the game
+  window is re-closed now / next frame / 0.2 s / 0.5 s, with Hide() if
+  HideUIPanel doesn't close it. allowGameGuild now lasts until the game
+  window hides. Debug lines show each step.
+- Lesson: 0.3.2's first build called an undefined local (isGuildView) and
+  threw on every J press. Check that every local helper is defined above its
+  first use before shipping.
 
 ### 0.3.1
 - Join dates hidden everywhere; Role replaces Joined on the card.

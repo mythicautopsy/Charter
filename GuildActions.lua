@@ -348,26 +348,21 @@ function C:ShowWindow()
   if not w:IsShown() then self:ToggleWindow() end
 end
 
--- Open the game's own guild window, bypassing the replacement.
-function C:OpenGameGuildWindow()
-  self.allowGameGuild = true
-  if ToggleGuildFrame then
-    pcall(ToggleGuildFrame)
-  elseif ToggleFriendsFrame then
-    pcall(ToggleFriendsFrame, 3)
-  end
-  self.allowGameGuild = false
+local function gameWindowOpen()
+  local cf = _G.CommunitiesFrame
+  if cf and cf:IsShown() then return true end
+  return _G.GuildFrame and _G.GuildFrame:IsVisible() and true or false
 end
 
 local function closeGameGuildWindow()
   local cf = _G.CommunitiesFrame
   if cf and cf:IsShown() then
-    HideUIPanel(cf)
+    pcall(HideUIPanel, cf)
     -- if the panel system didn't close it, hide it directly
     if cf:IsShown() then cf:Hide() end
   end
   if _G.GuildFrame and _G.GuildFrame:IsVisible() and _G.FriendsFrame and _G.FriendsFrame:IsShown() then
-    HideUIPanel(_G.FriendsFrame)
+    pcall(HideUIPanel, _G.FriendsFrame)
   end
 end
 
@@ -384,39 +379,66 @@ local function isGuildView()
   return selected == guildId
 end
 
--- The game can show its window again a moment after opening it, so for a
--- short while after each takeover any reopening is closed straight away.
-local suppressUntil = 0
+local function replacing()
+  return C.db and C.db.settings.replaceGuild and not C.allowGameGuild and not InCombatLockdown()
+end
 
-local function onGameWindowShown()
-  if not C.db or not C.db.settings.replaceGuild or C.allowGameGuild then return end
-  -- in combat, leave the game's window alone to avoid blocked-action errors
-  if InCombatLockdown() then return end
-  if GetTime() < suppressUntil then
-    C_Timer.After(0, function()
-      if not InCombatLockdown() and isGuildView() then closeGameGuildWindow() end
-    end)
+-- Close the game's window now, next frame and a little later, because the
+-- game can show it again a moment after opening it.
+local function keepGameWindowClosed(guildOnly)
+  local function check(when)
+    if not replacing() then return end
+    if gameWindowOpen() and (not guildOnly or isGuildView()) then
+      closeGameGuildWindow()
+      C:Debug("Guild key: closed the game's guild window (" .. when .. ").")
+    end
+  end
+  check("now")
+  C_Timer.After(0, function() check("next frame") end)
+  C_Timer.After(0.2, function() check("0.2s") end)
+  C_Timer.After(0.5, function() check("0.5s") end)
+end
+
+-- One takeover per key press: the key hook and the window hook can both fire.
+local lastTakeover = 0
+local function takeOver(source, guildOnly)
+  if not replacing() then
+    C:Debug("Guild key (" .. source .. "): not replacing (setting off, combat, or game window asked for).")
     return
   end
-  suppressUntil = GetTime() + 0.75
-  local charterWasOpen = _G.CharterFrame and _G.CharterFrame:IsShown()
-  C_Timer.After(0, function()
-    if InCombatLockdown() or not isGuildView() then return end
-    closeGameGuildWindow()
-    if charterWasOpen then
-      _G.CharterFrame:Hide()   -- pressing J again closes Charter
-    else
-      C:ShowWindow()
-    end
-  end)
-  -- check again shortly after, in case the game reopened it
-  for _, delay in ipairs({ 0.2, 0.5 }) do
-    C_Timer.After(delay, function()
-      if not InCombatLockdown() and C.db.settings.replaceGuild and not C.allowGameGuild and isGuildView() then
-        closeGameGuildWindow()
-      end
-    end)
+  if guildOnly and not isGuildView() then
+    C:Debug("Guild key (" .. source .. "): the game window shows another community; leaving it.")
+    return
   end
+  keepGameWindowClosed(guildOnly)
+  if GetTime() - lastTakeover < 0.75 then return end
+  lastTakeover = GetTime()
+  local w = C:BuildWindow()
+  if w:IsShown() then
+    w:Hide()   -- pressing J again closes Charter
+    C:Debug("Guild key (" .. source .. "): closed Charter.")
+  else
+    C:ShowWindow()
+    C:Debug("Guild key (" .. source .. "): opened Charter.")
+  end
+end
+
+-- Open the game's own guild window, bypassing the replacement.
+function C:OpenGameGuildWindow()
+  self.allowGameGuild = true
+  if ToggleGuildFrame then
+    pcall(ToggleGuildFrame)
+  elseif ToggleFriendsFrame then
+    pcall(ToggleFriendsFrame, 3)
+  end
+  -- stays allowed until that window closes (see HookGuildReplace)
+  self:HookGuildReplace()
+  if not gameWindowOpen() then self.allowGameGuild = false end
+end
+
+local function onGameWindowShown()
+  -- leave the next frame so the window has picked which community it shows
+  C_Timer.After(0, function() takeOver("window", true) end)
 end
 
 function C:HookGuildReplace()
@@ -424,14 +446,14 @@ function C:HookGuildReplace()
   if cf and not cf.charterReplaceHooked then
     cf.charterReplaceHooked = true
     cf:HookScript("OnShow", onGameWindowShown)
+    cf:HookScript("OnHide", function() C.allowGameGuild = false end)
     self:Debug("Watching the Guild & Communities window.")
-    -- if it just opened before we were watching, act on this opening too
-    if cf:IsShown() then onGameWindowShown() end
   end
   local gf = _G.GuildFrame
   if gf and not gf.charterReplaceHooked then
     gf.charterReplaceHooked = true
     gf:HookScript("OnShow", onGameWindowShown)
+    gf:HookScript("OnHide", function() C.allowGameGuild = false end)
   end
 end
 
@@ -441,10 +463,14 @@ C:On("ADDON_LOADED", function(_, name)
     C_Timer.After(0, function() C:HookGuildReplace() end)
   end
 end)
--- the guild window's code may load only when it's first opened
+-- The guild key (J) and the guild button call ToggleGuildFrame: take over
+-- right after it, whichever window it opened.
 if ToggleGuildFrame then
   hooksecurefunc("ToggleGuildFrame", function()
-    if C.db and C.db.settings.replaceGuild then C:HookGuildReplace() end
+    if not (C.db and C.db.settings.replaceGuild) then return end
+    C:HookGuildReplace()
+    if C.allowGameGuild then return end
+    takeOver("key", false)
   end)
 end
 

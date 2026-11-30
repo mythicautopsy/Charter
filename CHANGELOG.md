@@ -2,7 +2,9 @@
 
 ## 0.3.2
 
-- Fixed: pressing the guild key (J) sometimes opened both the game's guild window and Charter. Charter now closes the game's window again if it reopens a moment later.
+- Fixed: pressing the guild key (J) opened the game's guild window (sometimes together with Charter) instead of Charter. Charter now takes over straight after the key, and closes the game's window again if it reopens a moment later.
+- The "Open the game's guild window" button in the Guild tab keeps that window open until you close it.
+- With `/charter debug` on, pressing J prints what Charter did, to help track down problems.
 
 ## 0.3.1
 
