@@ -360,30 +360,32 @@ function C:OpenGameGuildWindow()
 end
 
 local function closeGameGuildWindow()
-  if _G.CommunitiesFrame and _G.CommunitiesFrame:IsShown() then
-    HideUIPanel(_G.CommunitiesFrame)
+  local cf = _G.CommunitiesFrame
+  if cf and cf:IsShown() then
+    HideUIPanel(cf)
+    -- if the panel system didn't close it, hide it directly
+    if cf:IsShown() then cf:Hide() end
   end
   if _G.GuildFrame and _G.GuildFrame:IsVisible() and _G.FriendsFrame and _G.FriendsFrame:IsShown() then
     HideUIPanel(_G.FriendsFrame)
   end
 end
 
--- Whenever the game's guild window opens (J, the guild button, anything else),
--- close it on the next frame and open Charter instead. Watching the window
--- itself works however the client opens it.
-local function isGuildView()
-  local cf = _G.CommunitiesFrame
-  if not cf or not cf.GetSelectedClubId or not C_Club or not C_Club.GetGuildClubId then return true end
-  local ok, selected = pcall(cf.GetSelectedClubId, cf)
-  local ok2, guildClub = pcall(C_Club.GetGuildClubId)
-  if not ok or not ok2 or selected == nil or guildClub == nil then return true end
-  return selected == guildClub
-end
+-- The game can show its window again a moment after opening it, so for a
+-- short while after each takeover any reopening is closed straight away.
+local suppressUntil = 0
 
 local function onGameWindowShown()
   if not C.db or not C.db.settings.replaceGuild or C.allowGameGuild then return end
   -- in combat, leave the game's window alone to avoid blocked-action errors
   if InCombatLockdown() then return end
+  if GetTime() < suppressUntil then
+    C_Timer.After(0, function()
+      if not InCombatLockdown() and isGuildView() then closeGameGuildWindow() end
+    end)
+    return
+  end
+  suppressUntil = GetTime() + 0.75
   local charterWasOpen = _G.CharterFrame and _G.CharterFrame:IsShown()
   C_Timer.After(0, function()
     if InCombatLockdown() or not isGuildView() then return end
@@ -394,6 +396,14 @@ local function onGameWindowShown()
       C:ShowWindow()
     end
   end)
+  -- check again shortly after, in case the game reopened it
+  for _, delay in ipairs({ 0.2, 0.5 }) do
+    C_Timer.After(delay, function()
+      if not InCombatLockdown() and C.db.settings.replaceGuild and not C.allowGameGuild and isGuildView() then
+        closeGameGuildWindow()
+      end
+    end)
+  end
 end
 
 function C:HookGuildReplace()

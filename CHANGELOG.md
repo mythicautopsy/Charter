@@ -2,7 +2,7 @@
 
 ## 0.3.1
 
-- Fixed: with "Open Charter instead of the guild window" on, the guild key (J) opened the game's window. Charter now takes over whenever the game's guild window opens, however it was opened.
+- Fixed: with "Open Charter instead of the guild window" on, the guild key (J) opened the game's window. Charter now takes over whenever the game's guild window opens, however it was opened, and no longer ends up with both windows open.
 - The window opens at 900 × 600 (you can still drag the bottom-right corner to resize it).
 - New Roster layout: guild chat and the message of the day fill the left side, and the guild list sits on the right. Click a member to open their card beside the window (click again, or the X, to close it). The list shows Name, Class (in class colours), Lvl and Rank, and you can sort by any of them. Online members are bright, offline ones dimmed, and members in the Looking For Group tool get a blue LFG tag; hover a name for their zone or when they were last seen.
 - Join dates are no longer shown anywhere (roster, member card, tooltips, export).
