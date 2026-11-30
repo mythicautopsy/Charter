@@ -7,12 +7,10 @@ local ROW_H = 24
 local LIST_W = 574
 local CHAT_H = 150
 local COLS = {
-  { key = "name",   label = "Name",             x = 12,  w = 186 },
-  { key = "level",  label = "Lvl",              x = 202, w = 34 },
-  { key = "rank",   label = "Rank",             x = 240, w = 100 },
-  { key = "seen",   label = "Zone / last seen", x = 344, w = 124 },
-  { key = "alts",   label = "Alts",             x = 472, w = 40 },
-  { key = "joined", label = "Joined",           x = 514, w = 58 },
+  { key = "name",   label = "Name",             x = 26,  w = 214 },
+  { key = "level",  label = "Lvl",              x = 244, w = 34 },
+  { key = "rank",   label = "Rank",             x = 282, w = 118 },
+  { key = "seen",   label = "Zone / last seen", x = 404, w = 166 },
 }
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 
@@ -153,9 +151,19 @@ local function makeRow(parent, i)
     r.cells[def.key] = fs
   end
   -- the Alts cell doubles as an expand/collapse button
+  -- small +/- at the left of a main's row shows or hides their alts
   r.expand = CreateFrame("Button", nil, r)
-  r.expand:SetPoint("LEFT", COLS[5].x - 4, 0)
-  r.expand:SetSize(COLS[5].w, ROW_H - 2)
+  r.expand:SetPoint("LEFT", 2, 0)
+  r.expand:SetSize(20, ROW_H - 2)
+  r.expand.text = UI.Text(r.expand, 14, col.gold)
+  r.expand.text:SetPoint("CENTER")
+  r.expand.text:SetJustifyH("CENTER")
+  r.expand:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(self.tip or "", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  r.expand:SetScript("OnLeave", function() GameTooltip:Hide() end)
   r.expand:SetScript("OnClick", function()
     local guid = r.guid
     if guid and state.group then
@@ -246,23 +254,23 @@ local function fillRow(r, item)
     end
   end
 
+  -- alt status now lives in the name cell; details are on the member card
   local alts = C:AltsOf(rec)
-  local altText = ""
-  if C:MainOf(rec) then
-    altText = item.alt and "" or "alt"
-  elseif #alts > 0 then
-    if state.group and state.search == "" then
-      altText = (state.expanded[rec.guid] and "- " or "+ ") .. #alts
-    else
-      altText = tostring(#alts)
-    end
-  elseif C:IAmOfficer() and C:SuggestMain(rec) then
-    altText = "|cff8d93a0?|r"
+  local nameText = C.DisplayName(rec.name)
+  if C:MainOf(rec) and not item.alt then
+    nameText = nameText .. MUTED .. "  alt|r"
+  elseif #alts > 0 and not (state.group and state.search == "") then
+    nameText = nameText .. MUTED .. "  +" .. #alts .. " alts|r"
+  elseif #alts == 0 and not C:MainOf(rec) and C:IAmOfficer() and C:SuggestMain(rec) then
+    nameText = nameText .. MUTED .. "  ?|r"
   end
-  r.cells.alts:SetText(altText)
-  r.expand:SetShown(#alts > 0 and state.group and state.search == "")
-
-  r.cells.joined:SetText(C:JoinText(rec, true))
+  r.cells.name:SetText(nameText)
+  local canExpand = #alts > 0 and state.group and state.search == ""
+  r.expand:SetShown(canExpand)
+  if canExpand then
+    r.expand.text:SetText(state.expanded[rec.guid] and "-" or "+")
+    r.expand.tip = (state.expanded[rec.guid] and "Hide " or "Show ") .. #alts .. (#alts == 1 and " alt" or " alts")
+  end
   r:Paint()
   r:Show()
 end
@@ -662,9 +670,9 @@ local function build(p)
   local defs = {
     { "online",   "Online",     64, "Only members online now." },
     { "lfg",      "In LFG",     68, "Members listed in the Looking For Group tool." },
-    { "group",    "Group alts", 86, "One row per player; click the Alts number to show their alts." },
+    { "group",    "Group alts", 86, "One row per player; click the + beside a name to show their alts." },
     { "inactive", "Inactive",   72, "Players with no character online for longer than the inactive threshold in Settings." },
-    { "unlinked", "Unlinked",   76, "Officers: members with no main or alts set. A ? means their public note suggests a main." },
+    { "unlinked", "Unlinked",   76, "Officers: members with no main or alts set. A ? after a name means their public note suggests a main." },
   }
   local prev
   for _, d in ipairs(defs) do
