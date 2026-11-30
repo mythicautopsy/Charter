@@ -44,18 +44,29 @@ end
 local SLASH = { invite = "/ginvite ", promote = "/gpromote ", demote = "/gdemote ", remove = "/gremove " }
 local overlays = {}
 
+-- Secure buttons are placed by screen position, never anchored to Charter's
+-- frames: anchoring would make Charter's window protected too, and then the
+-- game would refuse to show, hide or move it in combat.
 local function syncOverlay(b)
   if InCombatLockdown() then return end
   local p = b.placeholder
-  if p:IsVisible() and p:IsEnabled() and b.target and b.target ~= "" then
+  local left, bottom = p:GetLeft(), p:GetBottom()
+  if p:IsVisible() and p:IsEnabled() and b.target and b.target ~= "" and left and bottom then
+    local scale = p:GetEffectiveScale() / UIParent:GetEffectiveScale()
     b:ClearAllPoints()
-    b:SetAllPoints(p)
+    b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+    b:SetSize(p:GetWidth() * scale, p:GetHeight() * scale)
     b:SetFrameStrata(p:GetFrameStrata())
     b:SetFrameLevel(p:GetFrameLevel() + 10)
     b:Show()
   else
     b:Hide()
+    b:ClearAllPoints()
   end
+end
+
+function C:SyncOverlays()
+  for _, b in ipairs(overlays) do syncOverlay(b) end
 end
 
 -- Put a secure button over `placeholder` (one of Charter's buttons).

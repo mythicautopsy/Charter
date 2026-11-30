@@ -74,6 +74,16 @@ function C:Print(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cffe0b252Charter|r: " .. tostring(msg))
 end
 
+-- Report an error once per place, so a broken part shows a message instead of
+-- silently blanking the window.
+local reported = {}
+function C:ReportError(where, err)
+  if reported[where] then return end
+  reported[where] = true
+  self:Print("|cffff9a8aSomething went wrong in " .. where .. ":|r " .. tostring(err))
+  self:Print("Please send this message to the author (MythicAutopsy).")
+end
+
 function C:Debug(msg)
   if self.db and self.db.settings.debug then self:Print("|cff8d93a0" .. tostring(msg) .. "|r") end
 end

@@ -34,7 +34,7 @@ local function store(channel, text, sender, guid)
   table.insert(C.chatLog, m)
   while #C.chatLog > HISTORY do table.remove(C.chatLog, 1) end
   if channel == "GUILD" or C:IAmOfficer() then
-    for _, frame in ipairs(C.chatSinks) do frame:AddMessage(C.ChatFormat(m)) end
+    for _, frame in ipairs(C.chatSinks) do pcall(frame.AddMessage, frame, C.ChatFormat(m)) end
   end
 end
 
@@ -54,7 +54,7 @@ function C:AddChatSink(frame)
   table.insert(C.chatSinks, frame)
   frame:SetScript("OnHyperlinkClick", onNameClick)
   for _, m in ipairs(C.chatLog) do
-    if m.channel == "GUILD" or C:IAmOfficer() then frame:AddMessage(C.ChatFormat(m)) end
+    if m.channel == "GUILD" or C:IAmOfficer() then pcall(frame.AddMessage, frame, C.ChatFormat(m)) end
   end
 end
 

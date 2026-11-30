@@ -713,24 +713,36 @@ local function build(p)
 
   p.footer = UI.Text(list, 11, col.muted)
 
-  p.chat = C:BuildChatPanel(list)
-  p.chat:SetPoint("BOTTOMLEFT", 0, 0)
-  p.chat:SetPoint("BOTTOMRIGHT", 0, 0)
-  p.chat:SetHeight(CHAT_H)
+  -- the chat strip and the card are built separately, so a problem in either
+  -- can't stop the member list from showing
+  local okChat, chatErr = pcall(function()
+    p.chat = C:BuildChatPanel(list)
+    p.chat:SetPoint("BOTTOMLEFT", 0, 0)
+    p.chat:SetPoint("BOTTOMRIGHT", 0, 0)
+    p.chat:SetHeight(CHAT_H)
+  end)
+  if not okChat then
+    p.chat = nil
+    C:ReportError("the roster's chat strip", chatErr)
+  end
 
   p.scrollbar = area:CreateTexture(nil, "OVERLAY")
   p.scrollbar:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)
   p.scrollbar:SetWidth(3)
 
-  buildCard(p)
   C:LayoutRosterChat()
+  local okCard, cardErr = pcall(buildCard, p)
+  if not okCard then
+    card = nil
+    C:ReportError("the member card", cardErr)
+  end
 end
 
 -- Place the roster rows and footer above the chat strip, or use the full height.
 function C:LayoutRosterChat()
   if not page then return end
-  local on = self.db.settings.rosterChat ~= false
-  page.chat:SetShown(on)
+  local on = self.db.settings.rosterChat ~= false and page.chat ~= nil
+  if page.chat then page.chat:SetShown(on) end
   UI.SetActive(page.chatChip, on)
   local bottom = on and (CHAT_H + 6) or 0
   page.area:ClearAllPoints()
@@ -742,7 +754,7 @@ end
 
 function C:RefreshRoster()
   if not page then return end
-  page.chat:Refresh()
+  if page.chat then pcall(page.chat.Refresh, page.chat) end
   page.chips.unlinked:SetShown(self:IAmOfficer())
   local total, players = buildItems()
   local areaH = page.area:GetHeight()
@@ -792,7 +804,10 @@ function C:RefreshRoster()
     rec = g.members[UnitGUID("player") or ""]
     if rec then state.selected = rec.guid end
   end
-  fillCard(rec)
+  if card then
+    local ok, err = pcall(fillCard, rec)
+    if not ok then self:ReportError("the member card", err) end
+  end
 end
 
 C:RegisterPage("roster", build, function() C:RefreshRoster() end)

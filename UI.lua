@@ -288,6 +288,7 @@ function C:BuildWindow()
   win:SetScript("OnDragStop", function()
     win:StopMovingOrSizing()
     savePosition()
+    if C.SyncOverlays then C:SyncOverlays() end
   end)
 
   -- drag the bottom-right corner to make the window taller or shorter
@@ -391,13 +392,17 @@ function C:ShowTab(key)
   local page = self:Page(key)
   local b = builders[key]
   if b and not page.built then
-    b.build(page)
     page.built = true
+    local ok, err = pcall(b.build, page)
+    if not ok then self:ReportError("the " .. key .. " tab", err) end
   end
   page:Show()
   for k, btn in pairs(w.tabs) do UI.SetActive(btn, k == key) end
   w.current = key
-  if b and b.refresh then b.refresh(page) end
+  if b and b.refresh then
+    local ok, err = pcall(b.refresh, page)
+    if not ok then self:ReportError("refreshing the " .. key .. " tab", err) end
+  end
 end
 
 function C:RefreshHeader()
@@ -459,7 +464,11 @@ function C:RefreshWindow()
   if not win or not win:IsShown() then return end
   self:RefreshHeader()
   local b = builders[win.current]
-  if b and b.refresh then b.refresh(self:Page(win.current)) end
+  if b and b.refresh then
+    local ok, err = pcall(b.refresh, self:Page(win.current))
+    if not ok then self:ReportError("refreshing the " .. tostring(win.current) .. " tab", err) end
+  end
+  if self.SyncOverlays then self:SyncOverlays() end
 end
 
 C:Listen("ROSTER_UPDATED", function() C:RefreshWindow() end)
