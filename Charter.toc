@@ -2,7 +2,7 @@
 ## Title: Charter
 ## Notes: Guild roster, alts, notes, professions, LFG status, join and rank history, and an officer change log, synced between guildmates.
 ## Author: mythicautopsy - The Monsoon Brigade @ Alliance PVE
-## Version: 0.3.1
+## Version: 0.3.2
 ## SavedVariables: CharterDB
 ## X-Category: Guild
 ## X-Website: https://github.com/mythicautopsy/Charter

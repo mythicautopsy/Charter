@@ -153,6 +153,10 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
+### 0.3.2 (not released yet)
+- Guild-key takeover closes the game's window again if it reopens within
+  0.75 s, and falls back to Hide() if HideUIPanel doesn't close it.
+
 ### 0.3.1
 - Join dates hidden everywhere; Role replaces Joined on the card.
 - Guild actions through secure overlay buttons (invite was blocked).
