@@ -171,7 +171,8 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   rare crafts, rest in the row tooltip) on the right; search covers names,
   professions and crafts across all professions. Click = OpenMember,
   right-click = ShowNameMenu.
-- First Aid, Fishing and Cooking hidden everywhere (C.IGNORED_PROFESSIONS);
+- First Aid, Fishing, Cooking, Herbalism, Mining and Skinning hidden
+  everywhere (C.IGNORED_PROFESSIONS);
   still recorded in the shared "prof" field.
 - Chat tab removed from TABS (UIChat's panel is still used on Roster; its
   page registration is unused). Tab buttons now size to their labels.

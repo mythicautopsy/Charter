@@ -12,8 +12,12 @@ local KNOWN = {
 }
 C.PROFESSIONS = KNOWN
 
--- Not shown anywhere in Charter (still recorded, in case that changes).
-local IGNORED = { ["First Aid"] = true, Fishing = true, Cooking = true }
+-- Not shown anywhere in Charter (still recorded, in case that changes):
+-- secondary professions and gathering professions.
+local IGNORED = {
+  ["First Aid"] = true, Fishing = true, Cooking = true,
+  Herbalism = true, Mining = true, Skinning = true,
+}
 C.IGNORED_PROFESSIONS = IGNORED
 
 -- Read this character's professions. Tries the modern API first, then the
