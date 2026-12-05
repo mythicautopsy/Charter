@@ -6,6 +6,7 @@
 - Member cards show how many recipes each profession has, and how many rare crafts, where known.
 - New Professions tab: pick a profession to see every guild member who has it, with their skill (for guildmates who run Charter), recipe count, when they were last online, and the rare and epic items they can craft (from Profession Master). Search by name, profession or craft to find who can make an item. Click a member to open their card; right-click for whisper and the other options.
 - First Aid, Fishing, Cooking and the gathering professions (Herbalism, Mining, Skinning) are no longer shown anywhere in Charter, including your own professions.
+- If the game blocks one of Charter's actions, Charter now says exactly what was blocked in chat, and `/charter probe` includes it.
 - The Chat tab is gone: guild chat is already on the left of the Roster page.
 
 ## 0.3.2

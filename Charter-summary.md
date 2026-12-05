@@ -177,6 +177,10 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Chat tab removed from TABS (UIChat's panel is still used on Roster; its
   page registration is unused). Tab buttons now size to their labels.
 - Open check: GetNormalizedRealmName on Forever vs PM's "USPvE".
+- Guild invite reported blocked on Forever even through the /ginvite secure
+  macro (Dec 2026). Added ADDON_ACTION_BLOCKED/FORBIDDEN capture
+  (db.lastBlocked, printed, in the probe's guild actions line) and debug
+  output of the macro run; waiting on the user's test.
 
 ### 0.3.2 (released 30 Nov 2026; a typo tag 0.3.20beta also uploaded an
 in-between build to CurseForge)

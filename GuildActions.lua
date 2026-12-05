@@ -87,6 +87,9 @@ function C:SecureOverlay(placeholder, kind, after)
   b:HookScript("OnClick", function(self, _, down)
     -- secure buttons fire on either key down or key up, depending on a setting
     if down ~= GetCVarBool("ActionButtonUseKeyDown") then return end
+    C.lastMacro = self:GetAttribute("macrotext")
+    C:Debug("Secure button ran: " .. tostring(C.lastMacro))
+    C_Timer.After(2, function() C.lastMacro = nil end)
     C_Timer.After(1, function() C:RequestRoster(true) end)
     if after then C_Timer.After(0, after) end
   end)
@@ -116,6 +119,17 @@ function C:SetSecureTarget(placeholder, name)
   b:SetAttribute("macrotext", (name and name ~= "") and (SLASH[b.kind] .. name) or nil)
   syncOverlay(b)
 end
+
+-- When the game blocks something Charter did, say exactly what, and keep it
+-- for /charter probe (Forever's rules for guild actions aren't documented).
+local function onBlocked(event, addon, func)
+  if addon ~= "Charter" then return end
+  local what = tostring(func or "?")
+  C.db.lastBlocked = { event = event, func = what, at = C.Now(), macro = C.lastMacro }
+  C:Print("The game blocked Charter from using " .. what .. (C.lastMacro and (" (while running: " .. C.lastMacro .. ")") or "") .. ". Please tell the addon author.")
+end
+C:On("ADDON_ACTION_BLOCKED", function(...) onBlocked("blocked", select(2, ...)) end)
+C:On("ADDON_ACTION_FORBIDDEN", function(...) onBlocked("forbidden", select(2, ...)) end)
 
 C:On("PLAYER_REGEN_DISABLED", function()
   -- still allowed at this moment; secure buttons can't change once combat starts
@@ -503,5 +517,9 @@ function C:GuildActionsReport()
   out[#out + 1] = "info set=" .. tostring(api("SetGuildInfoText", "SetGuildInfoText") ~= nil) .. "/can:" .. tostring(self:CanEditGuildInfo())
   out[#out + 1] = "ToggleGuildFrame=" .. tostring(ToggleGuildFrame ~= nil)
   out[#out + 1] = "send chat=" .. tostring((C_ChatInfo and C_ChatInfo.SendChatMessage) ~= nil or SendChatMessage ~= nil)
+  local b = self.db and self.db.lastBlocked
+  out[#out + 1] = "last blocked=" .. (b and (b.event .. " " .. b.func .. " " .. self.Ago(b.at) .. (b.macro and (" via " .. b.macro) or "")) or "none")
+  out[#out + 1] = "GUILD_INVITE slash=" .. tostring(SlashCmdList and SlashCmdList.GUILD_INVITE ~= nil)
+  out[#out + 1] = "key down=" .. tostring(GetCVarBool("ActionButtonUseKeyDown"))
   return table.concat(out, " | ")
 end
