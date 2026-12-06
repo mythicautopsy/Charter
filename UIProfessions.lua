@@ -9,7 +9,6 @@ local col = UI.colors
 local LIST_X, LIST_W = 24, 200
 local AREA_X = LIST_X + LIST_W + 20
 local ROW_W = 600
-local MAX_CRAFTS = 12      -- crafts listed on a row; the rest are in its tooltip
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 local QUALITY_HEX = {
   [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000", [6] = "ff71d5ff",
@@ -118,7 +117,70 @@ local function showTooltip(row)
   end
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine("Click to open their card · right-click for options", 0.55, 0.58, 0.63)
+  GameTooltip:AddLine("Hover an icon for the item · shift-click it to link in chat", 0.55, 0.58, 0.63)
   GameTooltip:Show()
+end
+
+local ICON, GAP = 30, 4           -- craft icons: size and spacing
+local ICON_LINES = 2              -- the rest are behind a "+N" tile
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local function hexColor(hex)
+  return tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, tonumber(hex:sub(7, 8), 16) / 255
+end
+
+-- The bare link ("item:123:...") inside a coloured chat link.
+local function linkTarget(link)
+  return type(link) == "string" and link:match("|H(.-)|h") or nil
+end
+
+local function rowClick(row, button)
+  if not row.item then return end
+  if button == "RightButton" then
+    C:ShowNameMenu(row, row.item.rec, row.item.rec.name)
+  else
+    C:OpenMember(row.item.rec)
+  end
+end
+
+-- One craft icon: quality border, item tooltip on hover, shift-click to link.
+local function makeIcon(row)
+  local b = CreateFrame("Button", nil, row)
+  b:SetSize(ICON, ICON)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b.border = b:CreateTexture(nil, "BACKGROUND")
+  b.border:SetAllPoints()
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("TOPLEFT", 1, -1)
+  b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.more = UI.Text(b, 12, col.text)
+  b.more:SetPoint("CENTER")
+  b:SetScript("OnEnter", function(self)
+    self:GetParent():GetScript("OnEnter")(self:GetParent())
+    if self.craft then
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      local target = linkTarget(self.craft.l) or linkTarget(self.craft.s)
+      if not (target and pcall(GameTooltip.SetHyperlink, GameTooltip, target)) then
+        GameTooltip:AddLine("|c" .. (QUALITY_HEX[self.craft.q] or "ffffffff") .. self.craft.n .. "|r")
+      end
+      GameTooltip:AddLine("Shift-click to link it in chat", 0.55, 0.58, 0.63)
+      GameTooltip:Show()
+    end
+  end)
+  b:SetScript("OnLeave", function(self)
+    self:GetParent():GetScript("OnLeave")(self:GetParent())
+  end)
+  b:SetScript("OnClick", function(self, button)
+    if self.craft and IsShiftKeyDown() then
+      local link = self.craft.l or self.craft.s
+      local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+      if link and insert then insert(link) end
+      return
+    end
+    rowClick(self:GetParent(), button)
+  end)
+  return b
 end
 
 local function makeRow(parent)
@@ -128,17 +190,19 @@ local function makeRow(parent)
   r:SetBackdropBorderColor(col.border[1], col.border[2], col.border[3], 1)
   r:SetWidth(ROW_W)
   r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  r.name = UI.Text(r, 13)
-  r.name:SetPoint("TOPLEFT", 12, -9)
+  -- online marker, name on the left, details on the right
+  r.dot = r:CreateTexture(nil, "ARTWORK")
+  r.dot:SetSize(6, 6)
+  r.dot:SetPoint("TOPLEFT", 12, -15)
+  r.dot:SetColorTexture(0.5, 0.82, 0.55, 1)
+  r.name = UI.Text(r, 14)
+  r.name:SetPoint("TOPLEFT", 24, -10)
   r.detail = UI.Text(r, 11, col.muted)
-  r.detail:SetPoint("LEFT", r.name, "RIGHT", 10, 0)
-  r.detail:SetPoint("RIGHT", r, "RIGHT", -12, 0)
-  r.crafts = UI.Text(r, 12, col.soft)
-  r.crafts:SetPoint("TOPLEFT", 12, -30)
-  r.crafts:SetWidth(ROW_W - 24)
-  r.crafts:SetWordWrap(true)
-  r.crafts:SetJustifyV("TOP")
-  r.crafts:SetSpacing(3)
+  r.detail:SetPoint("TOPRIGHT", -12, -12)
+  r.detail:SetJustifyH("RIGHT")
+  r.note = UI.Text(r, 12, col.muted)
+  r.note:SetPoint("TOPLEFT", 12, -36)
+  r.icons = {}
   r:SetScript("OnEnter", function(self)
     self:SetBackdropColor(col.hover[1], col.hover[2], col.hover[3], 1)
     showTooltip(self)
@@ -147,37 +211,65 @@ local function makeRow(parent)
     self:SetBackdropColor(col.panel[1], col.panel[2], col.panel[3], 1)
     GameTooltip:Hide()
   end)
-  r:SetScript("OnClick", function(self, button)
-    if not self.item then return end
-    if button == "RightButton" then
-      C:ShowNameMenu(self, self.item.rec, self.item.rec.name)
-    else
-      C:OpenMember(self.item.rec)
-    end
-  end)
+  r:SetScript("OnClick", rowClick)
   return r
 end
 
-local function fillRow(r, item, searching)
+local function fillRow(r, item, searching, rowW)
   r.item = item
   local rec, p = item.rec, item.prof
-  r.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r")
+  r.dot:SetShown(rec.online and true or false)
+  r.name:ClearAllPoints()
+  r.name:SetPoint("TOPLEFT", rec.online and 24 or 12, -10)
+  r.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
+    .. (searching and ("  " .. GOLD .. p.name .. "|r") or ""))
   local detail = {}
-  if searching then detail[#detail + 1] = GOLD .. p.name .. "|r" end
   if p.rank then detail[#detail + 1] = "skill " .. p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
   if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
   detail[#detail + 1] = rec.online and "|cff7fd18bonline|r" or ("seen " .. C.Ago(rec.lastOnline))
-  r.detail:SetText(table.concat(detail, " · "))
-  if #item.crafts == 0 then
-    r.crafts:SetText(MUTED .. (C:PMEntry(rec) and "Nothing of the chosen quality." or "Crafts unknown: Profession Master has no data for them.") .. "|r")
-  else
-    local parts = {}
-    for i = 1, math.min(#item.crafts, MAX_CRAFTS) do parts[#parts + 1] = craftText(item.crafts[i]) end
-    local more = #item.crafts - MAX_CRAFTS
-    r.crafts:SetText(table.concat(parts, MUTED .. ",|r  ")
-      .. (more > 0 and (MUTED .. "  and " .. more .. " more (hover to see all)|r") or ""))
+  r.detail:SetText(table.concat(detail, "  ·  "))
+
+  local crafts = item.crafts
+  local perLine = math.max(1, math.floor((rowW - 24 + GAP) / (ICON + GAP)))
+  local slots = perLine * ICON_LINES
+  local shown = #crafts > slots and (slots - 1) or #crafts
+  for i = 1, math.max(#r.icons, shown + 1) do
+    local b = r.icons[i]
+    if i <= shown or (i == shown + 1 and #crafts > shown) then
+      b = b or makeIcon(r)
+      r.icons[i] = b
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", 12 + ((i - 1) % perLine) * (ICON + GAP), -36 - math.floor((i - 1) / perLine) * (ICON + GAP))
+      if i <= shown then
+        local craft = crafts[i]
+        b.craft = craft
+        b.icon:SetTexture(craft.i or QUESTION)
+        b.icon:Show()
+        b.more:SetText("")
+        b.border:SetColorTexture(hexColor(QUALITY_HEX[craft.q] or "ff808080"))
+      else
+        b.craft = nil   -- the "+N" tile: hover shows the whole list
+        b.icon:Hide()
+        b.more:SetText("+" .. (#crafts - shown))
+        b.border:SetColorTexture(col.well[1], col.well[2], col.well[3], 1)
+      end
+      b:Show()
+    elseif b then
+      b:Hide()
+      b.craft = nil
+    end
   end
-  local h = 30 + math.ceil(r.crafts:GetStringHeight()) + 10
+
+  local h
+  if #crafts == 0 then
+    r.note:SetText(C:PMEntry(rec) and "Nothing of the chosen quality." or "Crafts unknown: Profession Master has no data for them.")
+    r.note:Show()
+    h = 36 + 22
+  else
+    r.note:Hide()
+    local lines = math.ceil(math.min(#crafts, slots) / perLine)
+    h = 36 + lines * (ICON + GAP) + 8
+  end
   r:SetHeight(h)
   return h
 end
@@ -300,8 +392,7 @@ function C:RefreshProfessionsPage()
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
     r:SetWidth(rowW)
-    r.crafts:SetWidth(rowW - 24)
-    y = y + fillRow(r, item, searching) + 6
+    y = y + fillRow(r, item, searching, rowW) + 6
     r:Show()
   end
   for i = #list + 1, #rows do rows[i]:Hide(); rows[i].item = nil end

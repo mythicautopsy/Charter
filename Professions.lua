@@ -255,7 +255,12 @@ local function readCharacter(node, key, skills, crafts)
         local info = skills[sid]
         local q = type(info) == "table" and skillQuality(info)
         if q and type(info.name) == "string" then
-          crafts[sid] = crafts[sid] or { n = info.name, q = q, l = type(info.itemLink) == "string" and info.itemLink or nil }
+          crafts[sid] = crafts[sid] or {
+            n = info.name, q = q,
+            l = type(info.itemLink) == "string" and info.itemLink or nil,
+            s = type(info.skillLink) == "string" and info.skillLink or nil,
+            i = (type(info.icon) == "number" or type(info.icon) == "string") and info.icon or nil,
+          }
           list[#list + 1] = sid
         end
       end
@@ -313,7 +318,8 @@ function C:ScanProfessionMaster()
   return matched
 end
 
--- A craft: { n = name, q = quality (see skillQuality), l = item link }.
+-- A craft: { n = name, q = quality (see skillQuality), l = item link,
+-- s = recipe link, i = icon }.
 function C:PMCraft(id)
   local g = self:Guild()
   return g and g.pmCrafts and g.pmCrafts[id] or nil

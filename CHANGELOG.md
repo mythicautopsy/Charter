@@ -4,6 +4,7 @@
 
 - Professions tab: quality filters next to the search box (Common, Uncommon, Rare, Epic and Enchants). Click one to show or hide crafts of that quality; Charter remembers your choice. Rare and Epic are on to start.
 - Professions tab: every craft Profession Master knows is now included, not only rare and epic ones, and the search looks through the crafts of the qualities you've chosen.
+- Professions tab looks cleaner: each member's crafts are item icons with a border in their quality colour (two lines, then a +N tile). Hover an icon for the item's tooltip, shift-click to link it in chat. Name on the left, skill, recipes and online status on the right.
 - Member cards count rare and epic crafts per profession.
 
 ## 0.3.4
