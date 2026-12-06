@@ -241,15 +241,16 @@ function UI.ShowExport(title, text)
 end
 
 -- Main window ---------------------------------------------------------------------
-local W, H = 900, 600   -- 3:2, a landscape rectangle
+local W, H = 900, 600   -- 3:2, a landscape rectangle (the smallest width)
 local MIN_H, MAX_H = 540, 1000
+local MAX_W = 1600
 local win
 
 local TABS = {
   { key = "roster",   label = "Roster" },
+  { key = "overview", label = "Overview" },
   { key = "professions", label = "Professions" },
   { key = "log",      label = "Log",      officer = true },
-  { key = "guild",    label = "Guild" },
   { key = "settings", label = "Settings" },
 }
 
@@ -271,7 +272,7 @@ function C:BuildWindow()
     saved.h = nil
     saved.sizeVersion = 2
   end
-  win:SetSize(W, math.max(MIN_H, math.min(MAX_H, saved.h or H)))
+  win:SetSize(math.max(W, math.min(MAX_W, saved.w or W)), math.max(MIN_H, math.min(MAX_H, saved.h or H)))
   if saved.point then
     win:SetPoint(saved.point, UIParent, saved.relPoint or saved.point, saved.x or 0, saved.y or 0)
   else
@@ -281,13 +282,14 @@ function C:BuildWindow()
   win:SetClampedToScreen(true)
   win:SetMovable(true)
   win:SetResizable(true)
-  if win.SetResizeBounds then win:SetResizeBounds(W, MIN_H, W, MAX_H) end
+  if win.SetResizeBounds then win:SetResizeBounds(W, MIN_H, MAX_W, MAX_H) end
   win:EnableMouse(true)
   win:RegisterForDrag("LeftButton")
   local function savePosition()
     local point, _, relPoint, x, y = win:GetPoint(1)
     saved.point, saved.relPoint, saved.x, saved.y = point, relPoint, x, y
     saved.h = win:GetHeight()
+    saved.w = win:GetWidth()
   end
   win:SetScript("OnDragStart", win.StartMoving)
   win:SetScript("OnDragStop", function()
@@ -296,7 +298,7 @@ function C:BuildWindow()
     if C.SyncOverlays then C:SyncOverlays() end
   end)
 
-  -- drag the bottom-right corner to make the window taller or shorter
+  -- drag the bottom-right corner to make the window wider, taller or smaller
   local grip = CreateFrame("Button", nil, win)
   grip:SetSize(16, 16)
   grip:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -306,7 +308,6 @@ function C:BuildWindow()
   grip:SetScript("OnMouseDown", function() win:StartSizing("BOTTOMRIGHT") end)
   grip:SetScript("OnMouseUp", function()
     win:StopMovingOrSizing()
-    win:SetWidth(W)
     savePosition()
     C:RefreshWindow()
   end)

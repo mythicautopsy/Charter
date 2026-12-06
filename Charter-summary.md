@@ -176,6 +176,13 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   still recorded in the shared "prof" field.
 - Chat tab removed from TABS (UIChat's panel is still used on Roster; its
   page registration is unused). Tab buttons now size to their labels.
+- Guild tab removed; UIGuild.lua became UIOverview.lua (key "overview"):
+  stat tiles, barList for ranks / classes / level bands, guild info with
+  Edit, officers' last-7-days counts from g.log, game window button. MOTD
+  lives on the Roster tab (MOTD_H 96, wraps, Edit at top right). Roster
+  search shrinks to make room for an Invite button (InviteToGuild).
+- Window width is resizable now (900 to 1600, saved.w); Roster chat and
+  Professions rows stretch, the Roster list stays 320 wide on the right.
 - Open check: GetNormalizedRealmName on Forever vs PM's "USPvE".
 - Guild invite reported blocked on Forever even through the /ginvite secure
   macro (Dec 2026). Added ADDON_ACTION_BLOCKED/FORBIDDEN capture

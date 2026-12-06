@@ -65,7 +65,7 @@ local function build(p)
   row(p, -190, "Share data with guildmates", "Sync profiles, alts and join dates with others running Charter. Officer notes only go to officers.")
   p.sync = toggle(p, -190, function() return s.syncEnabled end, function(v) s.syncEnabled = v end)
 
-  row(p, -250, "Open Charter instead of the guild window", "The guild key (J) and the guild button open Charter. Use the Guild tab, or /charter guild, to reach the game's window. In combat the game's window opens as usual. You can also bind a key: Options > Keybindings > AddOns > Charter.")
+  row(p, -250, "Open Charter instead of the guild window", "The guild key (J) and the guild button open Charter. Use the Overview tab, or /charter guild, to reach the game's window. In combat the game's window opens as usual. You can also bind a key: Options > Keybindings > AddOns > Charter.")
   p.replace = toggle(p, -250, function() return s.replaceGuild end, function(v) s.replaceGuild = v end)
 
   row(p, -320, "Debug messages", "Print extra details in chat. Useful when testing.")

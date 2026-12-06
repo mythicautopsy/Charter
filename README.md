@@ -14,7 +14,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 **Use it as your guild window**
 - Turn on "Open Charter instead of the guild window" in Settings and the guild key (J) opens Charter. Or bind your own key under Options > Keybindings > AddOns > Charter.
 - A Chat tab with guild chat (and officer chat for officers) and the message of the day.
-- A Guild tab with the message of the day, guild information, invites, members by rank, and a button to the game's own guild window for anything else.
+- An Overview tab with the guild at a glance: headline numbers, members by rank, classes and levels, the guild information and (officers) the last 7 days.
 
 **For everyone**
 - A roster you can search by name, rank, zone, notes, Discord name or profession, with filters for online members, players in LFG, professions and inactive players.

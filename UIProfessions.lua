@@ -219,12 +219,18 @@ function C:RefreshProfessionsPage()
   for i = #names + 1, #profButtons do profButtons[i]:Hide() end
 
   local searching = state.search ~= ""
+  -- rows fill the width, which changes when the window is resized
+  local rowW = math.max(400, math.floor((page.scroll:GetWidth() or ROW_W) - 4))
+  page.child:SetWidth(rowW)
+  page.empty:SetWidth(rowW - 8)
   local y = 0
   for i, item in ipairs(list) do
     local r = rows[i] or makeRow(page.child)
     rows[i] = r
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
+    r:SetWidth(rowW)
+    r.crafts:SetWidth(rowW - 24)
     y = y + fillRow(r, item, searching) + 6
     r:Show()
   end

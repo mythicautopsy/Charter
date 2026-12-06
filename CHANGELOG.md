@@ -6,14 +6,17 @@
 - Member cards show how many recipes each profession has, and how many rare crafts, where known.
 - New Professions tab: pick a profession to see every guild member who has it, with their skill (for guildmates who run Charter), recipe count, when they were last online, and the rare and epic items they can craft (from Profession Master). Search by name, profession or craft to find who can make an item. Click a member to open their card; right-click for whisper and the other options.
 - First Aid, Fishing, Cooking and the gathering professions (Herbalism, Mining, Skinning) are no longer shown anywhere in Charter, including your own professions.
-- Guild invites: WoW Forever only allows guild invites from the game's own guild window, so "Invite a player" on the Guild tab now opens that window, where you use its invite button. "Invite to guild" in the right-click menu does the same and shows the name ready to copy and paste.
+- Guild invites: WoW Forever only allows guild invites from the game's own guild window, so the new Invite button on the Roster tab (next to the search box) opens that window, where you use its invite button. "Invite to guild" in the right-click menu does the same and shows the name ready to copy and paste.
+- New Overview tab, replacing the Guild tab: headline numbers (characters, players, online now, active this week, inactive, at max level, using Charter), members by rank, classes and levels as bar charts, the guild information (editable with permission), and for officers what happened in the last 7 days (joins, leaves, promotions, demotions, level milestones, returns). It also has the button to the game's own guild window.
+- The message of the day on the Roster tab is bigger and wraps, so the whole message is readable. Officers edit it from there.
+- The window can now be stretched sideways as well as up and down (drag the bottom-right corner). The chat and the Professions tab use the extra width.
 - If the game blocks one of Charter's actions, Charter now says exactly what was blocked in chat, and `/charter probe` includes it.
 - The Chat tab is gone: guild chat is already on the left of the Roster page.
 
 ## 0.3.2
 
 - Fixed: pressing the guild key (J) opened the game's guild window (sometimes together with Charter) instead of Charter. Charter now takes over straight after the key, and closes the game's window again if it reopens a moment later (without closing Charter, so one press is enough).
-- The "Open the game's guild window" button in the Guild tab keeps that window open until you close it.
+- The "Open the game's guild window" button keeps that window open until you close it.
 - With `/charter debug` on, pressing J prints what Charter did, to help track down problems.
 
 ## 0.3.1

@@ -16,7 +16,7 @@ synced between guildmates over the guild addon channel. Beta.
   `GuildHooks.lua` (game guild window tooltip, right-click menu, button),
   `GuildActions.lua` (invite/promote/demote/remove, MOTD, guild info,
   replacing the game's guild window, key binding), `UIChat.lua`,
-  `UIGuild.lua`, `UIProfessions.lua` (Professions tab), `Bindings.xml`.
+  `UIOverview.lua` (Overview tab: stats, ranks, classes, levels, guild info), `UIProfessions.lua` (Professions tab), `Bindings.xml`.
 - `Charter-summary.md` — design notes, Forever findings, open assumptions and
   a per-version change log. **Read it before touching roster, sync or name
   handling**, and add a `Changes` entry for every version.

@@ -6,6 +6,7 @@ local col = UI.colors
 local ROW_H = 24
 local LIST_W = 320       -- guild list column on the right
 local CARD_W = 300       -- member card, shown beside the window
+local MOTD_H = 96        -- message of the day box above the chat
 local COLS = {
   { key = "name",   label = "Name",  x = 26,  w = 120 },
   { key = "class",  label = "Class", x = 150, w = 62 },
@@ -639,15 +640,18 @@ local function build(p)
   local motd = UI.Box(p, col.well, col.well)
   motd:SetPoint("TOPLEFT", 16, -12)
   motd:SetPoint("TOPRIGHT", -(LIST_W + 32), -12)
-  motd:SetHeight(40)
+  motd:SetHeight(MOTD_H)
   local motdLabel = UI.Text(motd, 11, col.gold)
-  motdLabel:SetPoint("TOPLEFT", 10, -6)
+  motdLabel:SetPoint("TOPLEFT", 10, -8)
   motdLabel:SetText("MESSAGE OF THE DAY")
-  p.motd = UI.Text(motd, 12, col.text)
-  p.motd:SetPoint("TOPLEFT", 10, -21)
-  p.motd:SetPoint("RIGHT", -84, 0)
-  p.motdEdit = UI.Button(motd, "Edit", 64, 24)
-  p.motdEdit:SetPoint("RIGHT", -8, 0)
+  p.motd = UI.Text(motd, 13, col.text)
+  p.motd:SetPoint("TOPLEFT", 10, -26)
+  p.motd:SetPoint("BOTTOMRIGHT", -10, 8)
+  p.motd:SetWordWrap(true)
+  p.motd:SetJustifyV("TOP")
+  p.motd:SetSpacing(3)
+  p.motdEdit = UI.Button(motd, "Edit", 56, 20)
+  p.motdEdit:SetPoint("TOPRIGHT", -6, -5)
   p.motdEdit:SetScript("OnClick", function()
     UI.Prompt("Message of the day", {
       { label = "Shown to everyone in the guild when they log in", value = C:GetMOTD(), max = 128 },
@@ -658,7 +662,7 @@ local function build(p)
   -- stop the member list from showing
   local okChat, chatErr = pcall(function()
     p.chat = C:BuildChatPanel(p)
-    p.chat:SetPoint("TOPLEFT", 16, -58)
+    p.chat:SetPoint("TOPLEFT", 16, -(12 + MOTD_H + 8))
     p.chat:SetPoint("BOTTOMRIGHT", -(LIST_W + 32), 12)
   end)
   if not okChat then
@@ -680,6 +684,18 @@ local function build(p)
 
   local search = UI.EditBox(list, LIST_W, 26)
   search:SetPoint("TOPLEFT")
+  p.search = search
+  -- guild invites only work from the game's own window (see InviteToGuild)
+  p.invite = UI.Button(list, "Invite", 72, 26, "primary")
+  p.invite:SetPoint("TOPRIGHT", 0, 0)
+  p.invite:SetScript("OnClick", function() C:InviteToGuild() end)
+  p.invite:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Invite a player")
+    GameTooltip:AddLine("Opens the game's guild window: WoW Forever only allows guild invites from there.", 0.55, 0.58, 0.63, true)
+    GameTooltip:Show()
+  end)
+  p.invite:SetScript("OnLeave", function() GameTooltip:Hide() end)
   search.placeholder:SetText("Search names, notes, Discord")
   search.edit:SetScript("OnTextChanged", function(self)
     search.placeholder:SetShown(self:GetText() == "")
@@ -786,6 +802,9 @@ function C:RefreshRoster()
   page.motd:SetText(motd ~= "" and motd or "|cff8d93a0No message of the day.|r")
   page.motdEdit:SetShown(self:CanEditMOTD())
   page.chips.unlinked:SetShown(self:IAmOfficer())
+  local canInvite = self:CanGuildAction("invite")
+  page.invite:SetShown(canInvite)
+  page.search:SetWidth(canInvite and (LIST_W - 80) or LIST_W)
   local total, players = buildItems()
   local areaH = page.area:GetHeight()
   if not areaH or areaH < 50 then areaH = 400 end
