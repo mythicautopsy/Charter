@@ -235,6 +235,30 @@ function C:CopyName(name)
   copyBox.field.edit:HighlightText()
 end
 
+-- Guild invites --------------------------------------------------------------------------
+-- Forever only lets the game's own interface invite to the guild: even a
+-- secure macro button is refused ("A macro script has been blocked from an
+-- action only available to the Blizzard UI"). So Charter writes the command
+-- into your chat box and you press Enter, which the game allows.
+function C:InviteToGuild(name)
+  name = self.Clean(name, 60)
+  if name == "" then
+    self:Print("Type a character name first.")
+    return
+  end
+  if InCombatLockdown() then
+    self:Print("Guild actions are unavailable in combat.")
+    return
+  end
+  local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+  if not open or not pcall(open, "/ginvite " .. name) then
+    self:Print("Type /ginvite " .. name .. " in chat to invite them.")
+    return
+  end
+  self:Print("Press Enter in chat to send the guild invite to " .. self.DisplayName(name) .. ".")
+  C_Timer.After(10, function() C:RequestRoster(true) end)
+end
+
 -- Right-click menu for any name in Charter --------------------------------------------
 local function whisper(name)
   local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
@@ -284,7 +308,7 @@ function C:ShowNameMenu(owner, rec, name)
         if C:CanGuildAction("remove") then root:CreateButton("Remove from guild...", function() C:ConfirmGuildAction("remove", name) end) end
       end
     elseif not isMe and C:CanGuildAction("invite") then
-      root:CreateButton("Invite to guild...", function() C:ConfirmGuildAction("invite", name) end)
+      root:CreateButton("Invite to guild", function() C:InviteToGuild(name) end)
     end
     if not isMe then
       root:CreateDivider()

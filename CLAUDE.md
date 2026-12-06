@@ -40,7 +40,9 @@ synced between guildmates over the guild addon channel. Beta.
 - Officer notes and the change log only travel on the OFFICER addon channel.
   Private notes are never sent.
 - Alt links from public notes are suggestions only; an officer confirms.
-- Invite/promote/demote/remove are protected on Forever: never call the API
+- Guild invite is Blizzard-UI only on Forever (even secure macros are
+  refused): use C:InviteToGuild, which puts /ginvite Name in the chat box.
+- Promote/demote/remove are protected on Forever: never call the API
   directly; use C:SecureOverlay + C:SetSecureTarget (secure macro buttons on
   UIParent, positioned by screen coordinates and never anchored to Charter's
   frames, hidden in combat; C:SyncOverlays after moves).
