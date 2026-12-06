@@ -48,6 +48,8 @@ synced between guildmates over the guild addon channel. Beta.
   directly; use C:SecureOverlay + C:SetSecureTarget (secure macro buttons on
   UIParent, positioned by screen coordinates and never anchored to Charter's
   frames, hidden in combat; C:SyncOverlays after moves).
+- The guild key goes to Charter through override bindings (C:ApplyGuildKey);
+  never Hide/HideUIPanel the game's guild window in combat (it's protected).
 - Page builds and refreshes run in pcall and report through C:ReportError,
   so one broken part can't blank a tab.
 - Manual join dates always beat automatic ones; between automatic dates the

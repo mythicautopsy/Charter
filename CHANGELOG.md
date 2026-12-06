@@ -2,7 +2,7 @@
 
 ## 0.3.4
 
-- The guild key (J) opens Charter in combat too, instead of the game's guild window.
+- The guild key (J) opens Charter in combat too, instead of the game's guild window. With "Open Charter instead of the guild window" on, Charter now binds your guild window key straight to Charter (until you turn the setting off), so the key never opens the game's window. If you rebind the guild window key, Charter follows.
 
 ## 0.3.3
 

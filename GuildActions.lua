@@ -533,42 +533,17 @@ local function gameWindowOpen()
   return _G.GuildFrame and _G.GuildFrame:IsVisible() and true or false
 end
 
--- In combat the game's window system can't be used by addons, so the window
--- is hidden directly and the window system is tidied up after combat.
-local needPanelTidy = false
-local function hideFrame(f)
-  if InCombatLockdown() then
-    -- a protected frame can't be hidden in combat at all; leave it then
-    if f:IsProtected() then
-      C:Debug("Guild key: the game's window can't be closed in combat.")
-      return false
-    end
-    f:Hide()
-    needPanelTidy = true
-  else
-    pcall(HideUIPanel, f)
-    -- if the window system didn't close it, hide it directly
-    if f:IsShown() then f:Hide() end
-  end
-  return true
-end
-
 local function closeGameGuildWindow()
   local cf = _G.CommunitiesFrame
-  if cf and cf:IsShown() then hideFrame(cf) end
+  if cf and cf:IsShown() then
+    pcall(HideUIPanel, cf)
+    -- if the panel system didn't close it, hide it directly
+    if cf:IsShown() then cf:Hide() end
+  end
   if _G.GuildFrame and _G.GuildFrame:IsVisible() and _G.FriendsFrame and _G.FriendsFrame:IsShown() then
-    hideFrame(_G.FriendsFrame)
+    pcall(HideUIPanel, _G.FriendsFrame)
   end
 end
-
-C:On("PLAYER_REGEN_ENABLED", function()
-  if not needPanelTidy then return end
-  needPanelTidy = false
-  -- let the window system know the hidden windows are closed
-  for _, f in ipairs({ _G.CommunitiesFrame, _G.FriendsFrame }) do
-    if f and not f:IsShown() then pcall(HideUIPanel, f) end
-  end
-end)
 
 -- True when the game's window is showing the guild (not another community).
 -- When it can't tell, it assumes the guild.
@@ -587,7 +562,8 @@ local function replacing()
   -- "use the game's window" only lasts while that window is open; clear it
   -- if the window closed without us noticing
   if C.allowGameGuild and not gameWindowOpen() then C.allowGameGuild = false end
-  return C.db and C.db.settings.replaceGuild and not C.allowGameGuild
+  -- in combat the game's guild window is protected: it can't be closed
+  return C.db and C.db.settings.replaceGuild and not C.allowGameGuild and not InCombatLockdown()
 end
 
 -- Close the game's window now, next frame and a little later, because the
@@ -614,6 +590,7 @@ local function takeOver(source, guildOnly)
     local why = {}
     if not (C.db and C.db.settings.replaceGuild) then why[#why + 1] = "setting off" end
     if C.allowGameGuild then why[#why + 1] = "game window asked for" end
+    if InCombatLockdown() then why[#why + 1] = "in combat" end
     C:Debug("Guild key (" .. source .. "): not replacing (" .. (#why > 0 and table.concat(why, ", ") or "unknown") .. ").")
     return
   end
@@ -715,9 +692,43 @@ function C:GuildActionsReport()
   out[#out + 1] = "send chat=" .. tostring((C_ChatInfo and C_ChatInfo.SendChatMessage) ~= nil or SendChatMessage ~= nil)
   local b = self.db and self.db.lastBlocked
   out[#out + 1] = "last blocked=" .. (b and (b.event .. " " .. b.func .. " " .. self.Ago(b.at) .. (b.macro and (" via " .. b.macro) or "")) or "none")
+  out[#out + 1] = "guild key=" .. table.concat({ GetBindingKey("TOGGLEGUILDTAB") }, ",") .. " -> Charter: " .. tostring(self.guildKeys and #self.guildKeys or 0)
   out[#out + 1] = "invite via: GuildMicroButton=" .. tostring(_G.GuildMicroButton ~= nil)
     .. " InviteButton=" .. tostring(gameInviteButton() ~= nil) .. " guild selected=" .. tostring(guildSelected())
     .. " mode=" .. tostring(inviteMode())
   out[#out + 1] = "key down=" .. tostring(GetCVarBool("ActionButtonUseKeyDown"))
   return table.concat(out, " | ")
 end
+
+-- Guild key -> Charter ---------------------------------------------------------------
+-- With "Open Charter instead of the guild window" on, the keys bound to the
+-- game's guild window (J) are bound to Charter instead, as an override that
+-- lasts while the setting is on. Then the key never opens the game's window,
+-- in combat too (where that window is protected and can't be closed). The
+-- window hooks above still catch the game's guild button. Bindings can only
+-- change out of combat, so a change waits for combat to end.
+local bindOwner = CreateFrame("Frame")
+local bindPending, ownChangeUntil, redoQueued = false, 0, false
+
+function C:ApplyGuildKey()
+  if InCombatLockdown() then bindPending = true return end
+  bindPending = false
+  ownChangeUntil = GetTime() + 0.5   -- our own change announces itself too
+  ClearOverrideBindings(bindOwner)
+  if not (self.db and self.db.settings.replaceGuild) then return end
+  local keys = { GetBindingKey("TOGGLEGUILDTAB") }
+  for _, key in ipairs(keys) do
+    SetOverrideBinding(bindOwner, false, key, "CHARTER_TOGGLE")
+  end
+  self.guildKeys = keys
+  self:Debug("Guild key: " .. (#keys > 0 and table.concat(keys, ", ") or "no key") .. " now opens Charter.")
+end
+
+C:Listen("LOGIN", function() C:ApplyGuildKey() end)
+-- you changed a key binding: follow the guild window's key
+C:On("UPDATE_BINDINGS", function()
+  if GetTime() < ownChangeUntil or redoQueued then return end
+  redoQueued = true
+  C_Timer.After(0.2, function() redoQueued = false; C:ApplyGuildKey() end)
+end)
+C:On("PLAYER_REGEN_ENABLED", function() if bindPending then C:ApplyGuildKey() end end)

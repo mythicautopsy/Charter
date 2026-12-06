@@ -154,11 +154,15 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 
 ## Changes
 ### 0.3.4 (not released yet)
-- Guild-key takeover works in combat: replacing() no longer checks combat;
-  hideFrame() hides the game window directly in combat (HideUIPanel goes
-  through the secure panel system and can be blocked) unless the frame is
-  protected, and on PLAYER_REGEN_ENABLED calls HideUIPanel on the hidden
-  windows so the panel layout matches again.
+- First try (hide CommunitiesFrame in combat) was blocked: "Interface
+  action failed because of an AddOn" / ADDON_ACTION_BLOCKED UNKNOWN() - the
+  guild window is protected in combat. Reverted.
+- Now: C:ApplyGuildKey sets override bindings (SetOverrideBinding on a
+  Charter frame) from every key of TOGGLEGUILDTAB to CHARTER_TOGGLE while
+  replaceGuild is on; out of combat only (retried on PLAYER_REGEN_ENABLED);
+  redone on UPDATE_BINDINGS (ignoring our own change for 0.5 s) and when
+  the setting changes. The window hooks remain for the guild micro button
+  (which still opens the game window in combat). Probe: "guild key=".
 
 ### 0.3.3 (released 6 Dec 2026 as a full release, tag 0.3.3; an earlier
 0.3.3-beta tag on 3 Dec released the professions part only)

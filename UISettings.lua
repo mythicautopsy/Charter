@@ -66,7 +66,7 @@ local function build(p)
   p.sync = toggle(p, -190, function() return s.syncEnabled end, function(v) s.syncEnabled = v end)
 
   row(p, -250, "Open Charter instead of the guild window", "The guild key (J) and the guild button open Charter. Use the Overview tab, or /charter guild, to reach the game's window. In combat the game's window opens as usual. You can also bind a key: Options > Keybindings > AddOns > Charter.")
-  p.replace = toggle(p, -250, function() return s.replaceGuild end, function(v) s.replaceGuild = v end)
+  p.replace = toggle(p, -250, function() return s.replaceGuild end, function(v) s.replaceGuild = v; C:ApplyGuildKey() end)
 
   row(p, -320, "Debug messages", "Print extra details in chat. Useful when testing.")
   p.debug = toggle(p, -320, function() return s.debug end, function(v) s.debug = v end)
