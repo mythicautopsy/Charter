@@ -101,174 +101,183 @@ local function collect()
   return list, counts, hidden
 end
 
-local function showTooltip(row)
-  local item = row.item
-  if not item then return end
-  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  local r, g, b = C.ClassColor(item.rec.class)
-  GameTooltip:AddLine(C.DisplayName(item.rec.name), r, g, b)
-  GameTooltip:AddLine(item.prof.name, 0.88, 0.70, 0.32)
-  for i, craft in ipairs(item.crafts) do
-    if i > 40 then
-      GameTooltip:AddLine("and " .. (#item.crafts - 40) .. " more", 0.55, 0.58, 0.63)
-      break
-    end
-    GameTooltip:AddLine(craftText(craft))
-  end
-  GameTooltip:AddLine(" ")
-  GameTooltip:AddLine("Click to open their card · right-click for options", 0.55, 0.58, 0.63)
-  GameTooltip:AddLine("Hover an icon for the item · shift-click it to link in chat", 0.55, 0.58, 0.63)
-  GameTooltip:Show()
-end
+-- Rows: one line per person (name, skill, recipes, crafts by quality, last
+-- seen). Click a line to open their crafts underneath as a tidy list; hover a
+-- craft for the item, shift-click to link it in chat.
+local LINE_H = 26                -- a member's line
+local CRAFT_H, CRAFT_W = 18, 210 -- one craft in the open list
+local MAX_OPEN = 36              -- crafts listed when open; the rest are counted
+local QUALITY_SHOWN = { 5, 4, 3, 6, 2, 1 }   -- order of the per-quality counts
 
-local ICON, GAP = 30, 4           -- craft icons: size and spacing
-local ICON_LINES = 2              -- the rest are behind a "+N" tile
-local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+state.open = {}
 
-local function hexColor(hex)
-  return tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, tonumber(hex:sub(7, 8), 16) / 255
-end
+-- column positions from the right edge of a row
+local COLS = {
+  skill   = { right = 330, w = 60,  label = "Skill" },
+  recipes = { right = 260, w = 60,  label = "Recipes" },
+  crafts  = { right = 100, w = 150, label = "Crafts" },
+  seen    = { right = 12,  w = 80,  label = "Seen" },
+}
 
--- The bare link ("item:123:...") inside a coloured chat link.
 local function linkTarget(link)
   return type(link) == "string" and link:match("|H(.-)|h") or nil
 end
 
-local function rowClick(row, button)
-  if not row.item then return end
-  if button == "RightButton" then
-    C:ShowNameMenu(row, row.item.rec, row.item.rec.name)
-  else
-    C:OpenMember(row.item.rec)
-  end
-end
+local function openKey(item) return item.rec.guid .. ":" .. item.prof.name end
 
--- One craft icon: quality border, item tooltip on hover, shift-click to link.
-local function makeIcon(row)
+local function makeCraftLine(row)
   local b = CreateFrame("Button", nil, row)
-  b:SetSize(ICON, ICON)
-  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  b.border = b:CreateTexture(nil, "BACKGROUND")
-  b.border:SetAllPoints()
-  b.icon = b:CreateTexture(nil, "ARTWORK")
-  b.icon:SetPoint("TOPLEFT", 1, -1)
-  b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
-  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  b.more = UI.Text(b, 12, col.text)
-  b.more:SetPoint("CENTER")
+  b:SetSize(CRAFT_W, CRAFT_H)
+  b.text = UI.Text(b, 12)
+  b.text:SetPoint("LEFT")
+  b.text:SetPoint("RIGHT")
+  b.text:SetWordWrap(false)
   b:SetScript("OnEnter", function(self)
-    self:GetParent():GetScript("OnEnter")(self:GetParent())
-    if self.craft then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      local target = linkTarget(self.craft.l) or linkTarget(self.craft.s)
-      if not (target and pcall(GameTooltip.SetHyperlink, GameTooltip, target)) then
-        GameTooltip:AddLine("|c" .. (QUALITY_HEX[self.craft.q] or "ffffffff") .. self.craft.n .. "|r")
-      end
-      GameTooltip:AddLine("Shift-click to link it in chat", 0.55, 0.58, 0.63)
-      GameTooltip:Show()
+    if not self.craft then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local target = linkTarget(self.craft.l) or linkTarget(self.craft.s)
+    if not (target and pcall(GameTooltip.SetHyperlink, GameTooltip, target)) then
+      GameTooltip:AddLine(craftText(self.craft))
     end
+    GameTooltip:AddLine("Shift-click to link it in chat", 0.55, 0.58, 0.63)
+    GameTooltip:Show()
   end)
-  b:SetScript("OnLeave", function(self)
-    self:GetParent():GetScript("OnLeave")(self:GetParent())
-  end)
-  b:SetScript("OnClick", function(self, button)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b:SetScript("OnClick", function(self)
     if self.craft and IsShiftKeyDown() then
       local link = self.craft.l or self.craft.s
       local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
       if link and insert then insert(link) end
-      return
     end
-    rowClick(self:GetParent(), button)
   end)
   return b
 end
 
 local function makeRow(parent)
-  local r = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  r:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-  r:SetBackdropColor(col.panel[1], col.panel[2], col.panel[3], 1)
-  r:SetBackdropBorderColor(col.border[1], col.border[2], col.border[3], 1)
-  r:SetWidth(ROW_W)
-  r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  -- online marker, name on the left, details on the right
-  r.dot = r:CreateTexture(nil, "ARTWORK")
-  r.dot:SetSize(6, 6)
-  r.dot:SetPoint("TOPLEFT", 12, -15)
-  r.dot:SetColorTexture(0.5, 0.82, 0.55, 1)
-  r.name = UI.Text(r, 14)
-  r.name:SetPoint("TOPLEFT", 24, -10)
-  r.detail = UI.Text(r, 11, col.muted)
-  r.detail:SetPoint("TOPRIGHT", -12, -12)
-  r.detail:SetJustifyH("RIGHT")
+  local r = CreateFrame("Frame", nil, parent)
+  r.line = CreateFrame("Button", nil, r)
+  r.line:SetPoint("TOPLEFT")
+  r.line:SetPoint("TOPRIGHT")
+  r.line:SetHeight(LINE_H)
+  r.line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  r.bg = r:CreateTexture(nil, "BACKGROUND")
+  r.bg:SetAllPoints()
+  r.hover = r.line:CreateTexture(nil, "BACKGROUND", nil, 1)
+  r.hover:SetAllPoints()
+  r.hover:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1)
+  r.hover:Hide()
+  r.sep = r:CreateTexture(nil, "BORDER")
+  r.sep:SetPoint("BOTTOMLEFT")
+  r.sep:SetPoint("BOTTOMRIGHT")
+  r.sep:SetHeight(1)
+  r.sep:SetColorTexture(col.border[1], col.border[2], col.border[3], 0.6)
+  r.arrow = UI.Text(r.line, 11, col.muted)
+  r.arrow:SetPoint("LEFT", 8, 0)
+  r.name = UI.Text(r.line, 13)
+  r.name:SetPoint("LEFT", 24, 0)
+  r.name:SetWordWrap(false)
+  r.cols = {}
+  for key, c in pairs(COLS) do
+    local t = UI.Text(r.line, 12, key == "seen" and col.muted or col.soft)
+    t:SetWidth(c.w)
+    t:SetJustifyH("RIGHT")
+    t:SetPoint("RIGHT", r.line, "RIGHT", -c.right, 0)
+    r.cols[key] = t
+  end
+  r.name:SetPoint("RIGHT", r.cols.skill, "LEFT", -8, 0)
+  r.name:SetJustifyH("LEFT")
   r.note = UI.Text(r, 12, col.muted)
-  r.note:SetPoint("TOPLEFT", 12, -36)
-  r.icons = {}
-  r:SetScript("OnEnter", function(self)
-    self:SetBackdropColor(col.hover[1], col.hover[2], col.hover[3], 1)
-    showTooltip(self)
+  r.note:SetPoint("TOPLEFT", 24, -LINE_H - 2)
+  r.lines = {}
+  r.line:SetScript("OnEnter", function(self)
+    r.hover:Show()
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Click to " .. (r.isOpen and "hide" or "show") .. " their crafts")
+    GameTooltip:AddLine("Right-click for whisper, invite and more", 0.55, 0.58, 0.63)
+    GameTooltip:Show()
   end)
-  r:SetScript("OnLeave", function(self)
-    self:SetBackdropColor(col.panel[1], col.panel[2], col.panel[3], 1)
-    GameTooltip:Hide()
+  r.line:SetScript("OnLeave", function() r.hover:Hide(); GameTooltip:Hide() end)
+  r.line:SetScript("OnClick", function(_, button)
+    if not r.item then return end
+    if button == "RightButton" then
+      C:ShowNameMenu(r.line, r.item.rec, r.item.rec.name)
+      return
+    end
+    local key = openKey(r.item)
+    state.open[key] = not state.open[key] or nil
+    C:RefreshProfessionsPage()
   end)
-  r:SetScript("OnClick", rowClick)
   return r
 end
 
-local function fillRow(r, item, searching, rowW)
+-- craft counts per quality, each in its quality colour ("1 · 12" = 1 epic, 12 rare)
+local function craftCounts(crafts)
+  local n = {}
+  for _, c in ipairs(crafts) do n[c.q] = (n[c.q] or 0) + 1 end
+  local parts = {}
+  for _, q in ipairs(QUALITY_SHOWN) do
+    if n[q] then parts[#parts + 1] = "|c" .. QUALITY_HEX[q] .. n[q] .. "|r" end
+  end
+  return #parts > 0 and table.concat(parts, MUTED .. " · |r") or (MUTED .. "-|r")
+end
+
+local function fillRow(r, item, searching, rowW, index)
   r.item = item
   local rec, p = item.rec, item.prof
-  r.dot:SetShown(rec.online and true or false)
-  r.name:ClearAllPoints()
-  r.name:SetPoint("TOPLEFT", rec.online and 24 or 12, -10)
-  r.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
-    .. (searching and ("  " .. GOLD .. p.name .. "|r") or ""))
-  local detail = {}
-  if p.rank then detail[#detail + 1] = "skill " .. p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
-  if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
-  detail[#detail + 1] = rec.online and "|cff7fd18bonline|r" or ("seen " .. C.Ago(rec.lastOnline))
-  r.detail:SetText(table.concat(detail, "  ·  "))
+  local open = state.open[openKey(item)] and true or false
+  r.isOpen = open
+  -- zebra stripes keep long lists easy to follow
+  r.bg:SetColorTexture(col.panel[1], col.panel[2], col.panel[3], index % 2 == 0 and 0.55 or 0.25)
+  r.arrow:SetText(#item.crafts > 0 and (open and "-" or "+") or "")
+  local name = "|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
+  r.name:SetText(name .. (searching and ("  " .. GOLD .. p.name .. "|r") or ""))
+  r.name:SetAlpha(rec.online and 1 or 0.7)
+  r.cols.skill:SetText(p.rank and (p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "")) or (MUTED .. "-|r"))
+  r.cols.recipes:SetText(p.recipes or (MUTED .. "-|r"))
+  r.cols.crafts:SetText(craftCounts(item.crafts))
+  r.cols.seen:SetText(rec.online and "|cff7fd18bonline|r" or C.Ago(rec.lastOnline))
 
-  local crafts = item.crafts
-  local perLine = math.max(1, math.floor((rowW - 24 + GAP) / (ICON + GAP)))
-  local slots = perLine * ICON_LINES
-  local shown = #crafts > slots and (slots - 1) or #crafts
-  for i = 1, math.max(#r.icons, shown + 1) do
-    local b = r.icons[i]
-    if i <= shown or (i == shown + 1 and #crafts > shown) then
-      b = b or makeIcon(r)
-      r.icons[i] = b
+  -- the open list: crafts in columns, best first
+  local shown = open and math.min(#item.crafts, MAX_OPEN) or 0
+  local perCol = 0
+  if shown > 0 then
+    local columns = math.max(1, math.floor((rowW - 36) / CRAFT_W))
+    perCol = math.ceil(shown / columns)
+  end
+  for i = 1, math.max(#r.lines, shown) do
+    local b = r.lines[i]
+    if i <= shown then
+      b = b or makeCraftLine(r)
+      r.lines[i] = b
+      local c = item.crafts[i]
+      b.craft = c
+      b.text:SetText(craftText(c))
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", 12 + ((i - 1) % perLine) * (ICON + GAP), -36 - math.floor((i - 1) / perLine) * (ICON + GAP))
-      if i <= shown then
-        local craft = crafts[i]
-        b.craft = craft
-        b.icon:SetTexture(craft.i or QUESTION)
-        b.icon:Show()
-        b.more:SetText("")
-        b.border:SetColorTexture(hexColor(QUALITY_HEX[craft.q] or "ff808080"))
-      else
-        b.craft = nil   -- the "+N" tile: hover shows the whole list
-        b.icon:Hide()
-        b.more:SetText("+" .. (#crafts - shown))
-        b.border:SetColorTexture(col.well[1], col.well[2], col.well[3], 1)
-      end
+      local column, line = math.floor((i - 1) / perCol), (i - 1) % perCol
+      b:SetPoint("TOPLEFT", 24 + column * CRAFT_W, -LINE_H - 4 - line * CRAFT_H)
       b:Show()
     elseif b then
       b:Hide()
       b.craft = nil
     end
   end
-
-  local h
-  if #crafts == 0 then
-    r.note:SetText(C:PMEntry(rec) and "Nothing of the chosen quality." or "Crafts unknown: Profession Master has no data for them.")
+  local h = LINE_H
+  local more = open and (#item.crafts - shown) or 0
+  if open and more > 0 then
+    r.note:SetText(more .. " more not listed: turn off a filter or search to narrow it down.")
+    r.note:ClearAllPoints()
+    r.note:SetPoint("TOPLEFT", 24, -LINE_H - 4 - perCol * CRAFT_H - 2)
     r.note:Show()
-    h = 36 + 22
+    h = h + perCol * CRAFT_H + 28
+  elseif open and #item.crafts == 0 then
+    r.note:SetText(C:PMEntry(rec) and "Nothing of the chosen quality." or "Crafts unknown: Profession Master has no data for them.")
+    r.note:ClearAllPoints()
+    r.note:SetPoint("TOPLEFT", 24, -LINE_H - 2)
+    r.note:Show()
+    h = h + 22
   else
     r.note:Hide()
-    local lines = math.ceil(math.min(#crafts, slots) / perLine)
-    h = 36 + lines * (ICON + GAP) + 8
+    if shown > 0 then h = h + perCol * CRAFT_H + 10 end
   end
   r:SetHeight(h)
   return h
@@ -327,8 +336,24 @@ local function build(p)
   p.summary = UI.Text(p, 11, col.muted)
   p.summary:SetPoint("TOPLEFT", AREA_X, -48)
 
+  -- column headings over the list
+  p.header = CreateFrame("Frame", nil, p)
+  p.header:SetPoint("TOPLEFT", AREA_X, -66)
+  p.header:SetPoint("RIGHT", p, "RIGHT", -34, 0)
+  p.header:SetHeight(18)
+  local nameHead = UI.Text(p.header, 11, col.muted)
+  nameHead:SetPoint("LEFT", 24, 0)
+  nameHead:SetText("Name")
+  for _, c in pairs(COLS) do
+    local t = UI.Text(p.header, 11, col.muted)
+    t:SetWidth(c.w)
+    t:SetJustifyH("RIGHT")
+    t:SetPoint("RIGHT", p.header, "RIGHT", -c.right - 4, 0)
+    t:SetText(c.label)
+  end
+
   local scroll = CreateFrame("ScrollFrame", "CharterProfessionsScroll", p, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", AREA_X, -68)
+  scroll:SetPoint("TOPLEFT", AREA_X, -86)
   scroll:SetPoint("BOTTOMRIGHT", -34, 16)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(ROW_W, 10)
@@ -382,7 +407,7 @@ function C:RefreshProfessionsPage()
 
   local searching = state.search ~= ""
   -- rows fill the width, which changes when the window is resized
-  local rowW = math.max(400, math.floor((page.scroll:GetWidth() or ROW_W) - 4))
+  local rowW = math.max(520, math.floor((page.scroll:GetWidth() or ROW_W) - 4))
   page.child:SetWidth(rowW)
   page.empty:SetWidth(rowW - 8)
   local y = 0
@@ -392,7 +417,7 @@ function C:RefreshProfessionsPage()
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
     r:SetWidth(rowW)
-    y = y + fillRow(r, item, searching, rowW) + 6
+    y = y + fillRow(r, item, searching, rowW, i)
     r:Show()
   end
   for i = #list + 1, #rows do rows[i]:Hide(); rows[i].item = nil end

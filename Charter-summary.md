@@ -162,9 +162,12 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   legendary, Enchants) saved in settings.craftFilters (default rare+epic;
   none on = all). Members with PM data but no craft of the chosen quality
   are hidden and counted in the summary line. Tooltip capped at 40 crafts.
-- Rows: crafts as 30px icons (pmCrafts .i icon, .s recipe link) with a
-  quality-colour border, 2 lines then a +N tile; icon hover = SetHyperlink
-  of the item (or enchant) link, shift-click = InsertLink.
+- Rows (after an icon-grid try the user disliked): compact table, LINE_H
+  26, columns Skill / Recipes / Crafts (counts per quality, coloured) /
+  Seen, zebra stripes; click toggles state.open[guid:prof], showing up to
+  36 crafts in 210px columns (hover = SetHyperlink of the item or enchant
+  link, shift-click = InsertLink). pmCrafts also keeps .s (recipe link) and
+  .i (icon).
 
 ### 0.3.4 (released 6 Dec 2026, full release)
 - First try (hide CommunitiesFrame in combat) was blocked: "Interface
