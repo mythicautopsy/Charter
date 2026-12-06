@@ -154,6 +154,10 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 
 ## Changes
 ### 0.3.5 (not released yet)
+- 6 Dec: the CurseForge app auto-installed the 0.3.4 full release over the
+  dev copy at 15:33; later single-file syncs left old Professions.lua in
+  place, so the recipe panel saw old-format data (rare only, p.rare). After
+  any release, sync the WHOLE folder and compare every md5.
 - PM import keeps every craft (p.crafts, best first; pm.craftsBy), quality
   from itemColor: 1 common, 2 uncommon, 3 rare, 4 epic, 5 legendary, 6
   enchant (ff71d5ff, no item). Old rare-only data (p.rare / rareBy) still
