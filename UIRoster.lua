@@ -493,7 +493,12 @@ local function detailsText(rec)
       local detail = {}
       if p.rank then detail[#detail + 1] = p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
       if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
-      if p.rare then detail[#detail + 1] = #p.rare .. " rare" end
+      local rare = 0
+      for _, id in ipairs(p.crafts or {}) do
+        local craft = C:PMCraft(id)
+        if craft and craft.q >= 3 and craft.q <= 5 then rare = rare + 1 end
+      end
+      if rare > 0 then detail[#detail + 1] = rare .. " rare or epic" end
       table.insert(lines, p.name .. MUTED .. "  " .. table.concat(detail, " · ") .. "|r")
     end
     if profs[1].fromPM then

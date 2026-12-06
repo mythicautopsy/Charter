@@ -1,5 +1,5 @@
 -- Charter: guild professions - who in the guild has each profession, their
--- skill and recipe counts, and the rare and epic items they can craft.
+-- skill and recipe counts, and what they can craft, filtered by quality.
 -- Professions come from guildmates who run Charter and, for everyone else,
 -- from Profession Master if it's installed (see Professions.lua).
 local _, C = ...
@@ -11,9 +11,44 @@ local AREA_X = LIST_X + LIST_W + 20
 local ROW_W = 600
 local MAX_CRAFTS = 12      -- crafts listed on a row; the rest are in its tooltip
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
-local QUALITY_HEX = { [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000" }
+local QUALITY_HEX = {
+  [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000", [6] = "ff71d5ff",
+}
+-- the quality filters: label, the qualities each covers, colour
+local FILTERS = {
+  { key = "common",   label = "Common",   q = { 1 },    hex = "ffffffff" },
+  { key = "uncommon", label = "Uncommon", q = { 2 },    hex = "ff1eff00" },
+  { key = "rare",     label = "Rare",     q = { 3 },    hex = "ff0070dd" },
+  { key = "epic",     label = "Epic",     q = { 4, 5 }, hex = "ffa335ee" },
+  { key = "enchant",  label = "Enchants", q = { 6 },    hex = "ff71d5ff" },
+}
+local DEFAULT_FILTERS = { rare = true, epic = true }
 
 local state = { prof = nil, search = "" }
+
+-- which qualities are shown (saved); none ticked shows everything
+local function filters()
+  local s = C.db.settings
+  if type(s.craftFilters) ~= "table" then
+    s.craftFilters = {}
+    for k, v in pairs(DEFAULT_FILTERS) do s.craftFilters[k] = v end
+  end
+  return s.craftFilters
+end
+
+local function allowedQualities()
+  local f, allowed, any = filters(), {}, false
+  for _, def in ipairs(FILTERS) do
+    if f[def.key] then
+      any = true
+      for _, q in ipairs(def.q) do allowed[q] = true end
+    end
+  end
+  if not any then
+    for _, def in ipairs(FILTERS) do for _, q in ipairs(def.q) do allowed[q] = true end end
+  end
+  return allowed, any
+end
 local page
 local profButtons, rows = {}, {}
 
@@ -24,16 +59,17 @@ end
 -- Every (character, profession) pair to show, best crafters first.
 local function collect()
   local g = C:Guild()
-  local list, counts = {}, {}
-  if not g then return list, counts end
+  local list, counts, hidden = {}, {}, 0
+  if not g then return list, counts, hidden end
   local query = state.search:lower()
+  local allowed = allowedQualities()
   for _, rec in pairs(g.members) do
     for _, p in ipairs(C:Professions(rec)) do
       counts[p.name] = (counts[p.name] or 0) + 1
       local crafts = {}
-      for _, id in ipairs(p.rare or {}) do
+      for _, id in ipairs(p.crafts or {}) do
         local craft = C:PMCraft(id)
-        if craft then crafts[#crafts + 1] = craft end
+        if craft and allowed[craft.q] then crafts[#crafts + 1] = craft end
       end
       local show
       if query ~= "" then
@@ -50,6 +86,11 @@ local function collect()
       else
         show = p.name == state.prof
       end
+      -- with Profession Master data, hide people with nothing of the chosen quality
+      if show and #crafts == 0 and p.crafts then
+        show = false
+        hidden = hidden + 1
+      end
       if show then list[#list + 1] = { rec = rec, prof = p, crafts = crafts } end
     end
   end
@@ -58,7 +99,7 @@ local function collect()
     if (a.prof.rank or 0) ~= (b.prof.rank or 0) then return (a.prof.rank or 0) > (b.prof.rank or 0) end
     return C.NameKey(a.rec.name) < C.NameKey(b.rec.name)
   end)
-  return list, counts
+  return list, counts, hidden
 end
 
 local function showTooltip(row)
@@ -68,7 +109,11 @@ local function showTooltip(row)
   local r, g, b = C.ClassColor(item.rec.class)
   GameTooltip:AddLine(C.DisplayName(item.rec.name), r, g, b)
   GameTooltip:AddLine(item.prof.name, 0.88, 0.70, 0.32)
-  for _, craft in ipairs(item.crafts) do
+  for i, craft in ipairs(item.crafts) do
+    if i > 40 then
+      GameTooltip:AddLine("and " .. (#item.crafts - 40) .. " more", 0.55, 0.58, 0.63)
+      break
+    end
     GameTooltip:AddLine(craftText(craft))
   end
   GameTooltip:AddLine(" ")
@@ -124,7 +169,7 @@ local function fillRow(r, item, searching)
   detail[#detail + 1] = rec.online and "|cff7fd18bonline|r" or ("seen " .. C.Ago(rec.lastOnline))
   r.detail:SetText(table.concat(detail, " · "))
   if #item.crafts == 0 then
-    r.crafts:SetText(MUTED .. (C:PMEntry(rec) and "No rare or epic crafts." or "Crafts unknown: Profession Master has no data for them.") .. "|r")
+    r.crafts:SetText(MUTED .. (C:PMEntry(rec) and "Nothing of the chosen quality." or "Crafts unknown: Profession Master has no data for them.") .. "|r")
   else
     local parts = {}
     for i = 1, math.min(#item.crafts, MAX_CRAFTS) do parts[#parts + 1] = craftText(item.crafts[i]) end
@@ -154,9 +199,9 @@ local function build(p)
   p.source:SetWordWrap(true)
   p.source:SetJustifyV("BOTTOM")
 
-  p.search = UI.EditBox(p, 280, 26)
+  p.search = UI.EditBox(p, 240, 26)
   p.search:SetPoint("TOPLEFT", AREA_X, -14)
-  p.search.placeholder:SetText("Search names or rare crafts")
+  p.search.placeholder:SetText("Search names, professions or crafts")
   p.search.edit:SetScript("OnTextChanged", function(self)
     p.search.placeholder:SetShown(self:GetText() == "")
     state.search = C.Clean(self:GetText(), 40) or ""
@@ -164,11 +209,34 @@ local function build(p)
   end)
   p.search.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 
+  -- quality filters: click to show or hide that quality
+  p.filterButtons = {}
+  local prev
+  for _, def in ipairs(FILTERS) do
+    local b = UI.Button(p, "|c" .. def.hex .. def.label .. "|r", 74, 26, "chip")
+    b:SetWidth(math.max(60, math.ceil(b.text:GetStringWidth()) + 20))
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT", p.search, "RIGHT", 12, 0) end
+    b:SetScript("OnClick", function()
+      local f = filters()
+      f[def.key] = not f[def.key] or nil
+      C:RefreshProfessionsPage()
+    end)
+    b:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:AddLine("Show " .. def.label:lower() .. (def.key == "enchant" and "" or " crafts"))
+      GameTooltip:AddLine("Click to turn on or off. With none on, everything shows.", 0.55, 0.58, 0.63, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.filterButtons[def.key] = b
+    prev = b
+  end
+
   p.summary = UI.Text(p, 11, col.muted)
-  p.summary:SetPoint("LEFT", p.search, "RIGHT", 14, 0)
+  p.summary:SetPoint("TOPLEFT", AREA_X, -48)
 
   local scroll = CreateFrame("ScrollFrame", "CharterProfessionsScroll", p, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", AREA_X, -50)
+  scroll:SetPoint("TOPLEFT", AREA_X, -68)
   scroll:SetPoint("BOTTOMRIGHT", -34, 16)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(ROW_W, 10)
@@ -206,7 +274,9 @@ function C:RefreshProfessionsPage()
   if not page then return end
   local names = self:GuildProfessionNames()
   if not state.prof or not tContains(names, state.prof) then state.prof = names[1] end
-  local list, counts = collect()
+  local list, counts, hidden = collect()
+  local f = filters()
+  for key, b in pairs(page.filterButtons) do UI.SetActive(b, f[key] and true or false) end
 
   for i, name in ipairs(names) do
     local b = profButton(i)
@@ -239,11 +309,14 @@ function C:RefreshProfessionsPage()
 
   local craftCount = 0
   for _, item in ipairs(list) do craftCount = craftCount + #item.crafts end
+  local _, filtered = allowedQualities()
+  local extra = (filtered and hidden > 0) and (" · " .. hidden .. " more with none of the chosen quality") or ""
   if searching then
-    page.summary:SetText(#list .. (#list == 1 and " match" or " matches"))
+    page.summary:SetText(MUTED .. #list .. (#list == 1 and " match" or " matches") .. extra .. "|r")
   elseif state.prof then
     page.summary:SetText(GOLD .. state.prof .. "|r" .. MUTED .. " · " .. #list
-      .. (#list == 1 and " member" or " members") .. " · " .. craftCount .. " rare crafts|r")
+      .. (#list == 1 and " member" or " members") .. " · " .. craftCount
+      .. (craftCount == 1 and " craft" or " crafts") .. extra .. "|r")
   else
     page.summary:SetText("")
   end
@@ -253,13 +326,15 @@ function C:RefreshProfessionsPage()
     page.empty:SetText("No professions known yet. They come from guildmates who run Charter"
       .. (rawget(_G, "PM_Data") and ", and from Profession Master once you've logged in with it." or ", and from Profession Master if you install it."))
   elseif searching then
-    page.empty:SetText("Nobody matches \"" .. state.search .. "\". Search looks at names, professions and rare crafts.")
+    page.empty:SetText("Nobody matches \"" .. state.search .. "\". Search looks at names, professions and crafts of the chosen qualities.")
+  else
+    page.empty:SetText("Nobody with " .. tostring(state.prof) .. " has crafts of the chosen quality. Turn on another filter above.")
   end
 
   local g = self:Guild()
   local pmLine = g and g.pmScanned and ("Profession Master read " .. self.Ago(g.pmScanned) .. ".") or
     (rawget(_G, "PM_Data") and "Profession Master: read at your next login." or "Install Profession Master to see guildmates' recipes.")
-  page.source:SetText("Rare and epic crafts come from Profession Master. Skill levels come from guildmates who run Charter.\n\n" .. pmLine)
+  page.source:SetText("Crafts come from Profession Master. Skill levels come from guildmates who run Charter.\n\n" .. pmLine)
 end
 
 C:RegisterPage("professions", build, function() C:RefreshProfessionsPage() end)

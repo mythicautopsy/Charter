@@ -153,7 +153,17 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.4 (not released yet)
+### 0.3.5 (not released yet)
+- PM import keeps every craft (p.crafts, best first; pm.craftsBy), quality
+  from itemColor: 1 common, 2 uncommon, 3 rare, 4 epic, 5 legendary, 6
+  enchant (ff71d5ff, no item). Old rare-only data (p.rare / rareBy) still
+  read until the next login scan.
+- Professions tab: FILTERS chips (Common, Uncommon, Rare, Epic incl.
+  legendary, Enchants) saved in settings.craftFilters (default rare+epic;
+  none on = all). Members with PM data but no craft of the chosen quality
+  are hidden and counted in the summary line. Tooltip capped at 40 crafts.
+
+### 0.3.4 (released 6 Dec 2026, full release)
 - First try (hide CommunitiesFrame in combat) was blocked: "Interface
   action failed because of an AddOn" / ADDON_ACTION_BLOCKED UNKNOWN() - the
   guild window is protected in combat. Reverted.

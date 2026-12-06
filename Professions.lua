@@ -73,14 +73,14 @@ function C:Professions(rec)
     for part in tostring(v):gmatch("[^;]+") do
       local name, rank, max = part:match("^([^:]+):(%d+):?(%d*)$")
       if name and not IGNORED[name] then
-        out[#out + 1] = { name = name, rank = tonumber(rank), max = tonumber(max), recipes = recipes[name], rare = pm and pm.rareBy and pm.rareBy[name] }
+        out[#out + 1] = { name = name, rank = tonumber(rank), max = tonumber(max), recipes = recipes[name], crafts = pm and (pm.craftsBy or pm.rareBy) and (pm.craftsBy or pm.rareBy)[name] }
       end
     end
   end
   if #out == 0 and pm then
     for _, p in ipairs(pm.profs) do
       if not IGNORED[p.name] then
-        out[#out + 1] = { name = p.name, rank = p.rank, recipes = p.recipes, rare = p.rare, fromPM = true }
+        out[#out + 1] = { name = p.name, rank = p.rank, recipes = p.recipes, crafts = p.crafts or p.rare, fromPM = true }
       end
     end
   end
@@ -191,14 +191,20 @@ local function findNode(myName)
   return nil, nil, "this character isn't in Profession Master's data yet"
 end
 
--- Item quality of a Profession Master skill: 3 rare, 4 epic, 5 legendary.
-local COLOR_QUALITY = { ff0070dd = 3, ffa335ee = 4, ffff8000 = 5 }
+-- Quality of what a Profession Master skill makes: 1 common, 2 uncommon,
+-- 3 rare, 4 epic, 5 legendary, and 6 for enchants (no item, shown in the
+-- game's light blue).
+C.CRAFT_ENCHANT = 6
+local COLOR_QUALITY = {
+  ffffffff = 1, ff1eff00 = 2, ff0070dd = 3, ffa335ee = 4, ffff8000 = 5, ff71d5ff = 6,
+}
 local function skillQuality(info)
   local c = type(info.itemColor) == "string" and COLOR_QUALITY[info.itemColor:lower()]
   if c then return c end
-  local q = type(info.itemLink) == "string" and tonumber(info.itemLink:match("|cnIQ(%d)"))
-  return q
+  return type(info.itemLink) == "string" and tonumber(info.itemLink:match("|cnIQ(%d)")) or nil
 end
+-- best first: legendary, epic, rare, enchants, uncommon, common
+local QUALITY_ORDER = { [5] = 6, [4] = 5, [3] = 4, [6] = 3, [2] = 2, [1] = 1 }
 
 local function readCharacter(node, key, skills, crafts)
   local byId = {}
@@ -242,23 +248,24 @@ local function readCharacter(node, key, skills, crafts)
   for _, p in pairs(byId) do
     -- gathering professions have no real recipes to count
     if p.recipes == 0 or NO_RECIPES[p.name] then p.recipes = nil end
-    -- rare and better crafts, best first
-    local rare = {}
+    -- everything they can craft, with its quality, best first
+    local list = {}
     if type(skills) == "table" then
       for sid in pairs(p.ids) do
         local info = skills[sid]
         local q = type(info) == "table" and skillQuality(info)
-        if q and q >= 3 and type(info.name) == "string" then
+        if q and type(info.name) == "string" then
           crafts[sid] = crafts[sid] or { n = info.name, q = q, l = type(info.itemLink) == "string" and info.itemLink or nil }
-          rare[#rare + 1] = sid
+          list[#list + 1] = sid
         end
       end
     end
-    table.sort(rare, function(a, b)
-      if crafts[a].q ~= crafts[b].q then return crafts[a].q > crafts[b].q end
+    table.sort(list, function(a, b)
+      local qa, qb = QUALITY_ORDER[crafts[a].q] or 0, QUALITY_ORDER[crafts[b].q] or 0
+      if qa ~= qb then return qa > qb end
       return crafts[a].n < crafts[b].n
     end)
-    p.rare = #rare > 0 and rare or nil
+    p.crafts = #list > 0 and list or nil
     p.ids = nil
     profs[#profs + 1] = p
   end
@@ -290,9 +297,9 @@ function C:ScanProfessionMaster()
           if guid then
             local profs, updated = readCharacter(node, key, skills, crafts)
             if #profs > 0 then
-              local rareBy = {}
-              for _, p in ipairs(profs) do rareBy[p.name] = p.rare end
-              result[guid] = { profs = profs, updated = updated, rareBy = rareBy }
+              local craftsBy = {}
+              for _, p in ipairs(profs) do craftsBy[p.name] = p.crafts end
+              result[guid] = { profs = profs, updated = updated, craftsBy = craftsBy }
               matched = matched + 1
             end
           end
@@ -306,7 +313,7 @@ function C:ScanProfessionMaster()
   return matched
 end
 
--- A rare craft: { n = name, q = quality, l = item link }.
+-- A craft: { n = name, q = quality (see skillQuality), l = item link }.
 function C:PMCraft(id)
   local g = self:Guild()
   return g and g.pmCrafts and g.pmCrafts[id] or nil

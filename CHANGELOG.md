@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.5
+
+- Professions tab: quality filters next to the search box (Common, Uncommon, Rare, Epic and Enchants). Click one to show or hide crafts of that quality; Charter remembers your choice. Rare and Epic are on to start.
+- Professions tab: every craft Profession Master knows is now included, not only rare and epic ones, and the search looks through the crafts of the qualities you've chosen.
+- Member cards count rare and epic crafts per profession.
+
 ## 0.3.4
 
 - The guild key (J) opens Charter in combat too, instead of the game's guild window. With "Open Charter instead of the guild window" on, Charter now binds your guild window key straight to Charter (until you turn the setting off), so the key never opens the game's window. If you rebind the guild window key, Charter follows.
