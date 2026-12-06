@@ -182,10 +182,11 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   (db.lastBlocked, printed, in the probe's guild actions line) and debug
   output of the macro run. Result: "A macro script has been blocked from an
   action only available to the Blizzard UI" - guild invite is Blizzard-UI
-  only, macros included. Invite now goes through the chat box
-  (C:InviteToGuild: ChatFrameUtil.OpenChat("/ginvite Name"), user presses
-  Enter). Untested whether that taints; fallback is the game's own Add
-  Member. Promote/demote/remove still use secure macro buttons, probably
+  only, macros included. User didn't want the chat-box route (press Enter),
+  so C:InviteToGuild hides Charter, opens the game's guild window
+  (OpenGameGuildWindow) and, given a name, shows CopyName. Charter must not
+  open the game's invite popup itself: the popup state would be tainted and
+  its Accept refused. Promote/demote/remove still use secure macro buttons, probably
   blocked the same way (untested).
 
 ### 0.3.2 (released 30 Nov 2026; a typo tag 0.3.20beta also uploaded an

@@ -51,24 +51,10 @@ local function build(p)
   -- right column: invite, ranks, game window
   local x = 580
   heading(p, "INVITE A PLAYER", x, -20)
-  p.inviteBox = UI.EditBox(p, 200, 26)
-  p.inviteBox:SetPoint("TOPLEFT", x, -38)
-  p.inviteBox.placeholder:SetText("Character name")
-  p.inviteBtn = UI.Button(p, "Invite", 84, 26, "primary")
-  p.inviteBtn:SetPoint("LEFT", p.inviteBox, "RIGHT", 8, 0)
-  -- the game only allows guild invites from its own interface, so this
-  -- puts /ginvite Name in your chat box for you to send with Enter
-  local function invite()
-    local name = p.inviteBox.edit:GetText()
-    p.inviteBox.edit:ClearFocus()
-    if C.Clean(name, 60) ~= "" then p.inviteBox.edit:SetText("") end
-    C:InviteToGuild(name)
-  end
-  p.inviteBtn:SetScript("OnClick", invite)
-  p.inviteBox.edit:SetScript("OnTextChanged", function(self)
-    p.inviteBox.placeholder:SetShown(self:GetText() == "")
-  end)
-  p.inviteBox.edit:SetScript("OnEnterPressed", invite)
+  -- the game only allows guild invites from its own window
+  p.inviteBtn = UI.Button(p, "Invite a player", 140, 26, "primary")
+  p.inviteBtn:SetPoint("TOPLEFT", x, -38)
+  p.inviteBtn:SetScript("OnClick", function() C:InviteToGuild() end)
   p.inviteNote = UI.Text(p, 11, col.muted)
   p.inviteNote:SetPoint("TOPLEFT", x, -70)
 
@@ -102,7 +88,7 @@ function C:RefreshGuildPage()
 
   local canInvite = self:CanGuildAction("invite")
   page.inviteBtn:SetEnabled(canInvite)
-  page.inviteNote:SetText(canInvite and "Click Invite, then press Enter in chat." or "Your rank can't invite players.")
+  page.inviteNote:SetText(canInvite and "Opens the game's guild window: WoW Forever only\nallows invites from there." or "Your rank can't invite players.")
 
   local g = self:Guild()
   local byRank, names = {}, {}

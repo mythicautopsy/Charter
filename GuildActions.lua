@@ -238,25 +238,24 @@ end
 -- Guild invites --------------------------------------------------------------------------
 -- Forever only lets the game's own interface invite to the guild: even a
 -- secure macro button is refused ("A macro script has been blocked from an
--- action only available to the Blizzard UI"). So Charter writes the command
--- into your chat box and you press Enter, which the game allows.
+-- action only available to the Blizzard UI"), and a box Charter opened would
+-- be refused too. So Charter opens the game's guild window, where you use its
+-- own invite button. Given a name, Charter also shows it ready to copy.
 function C:InviteToGuild(name)
-  name = self.Clean(name, 60)
-  if name == "" then
-    self:Print("Type a character name first.")
-    return
-  end
   if InCombatLockdown() then
     self:Print("Guild actions are unavailable in combat.")
     return
   end
-  local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
-  if not open or not pcall(open, "/ginvite " .. name) then
-    self:Print("Type /ginvite " .. name .. " in chat to invite them.")
-    return
+  name = self.Clean(name or "", 60)
+  if _G.CharterFrame and _G.CharterFrame:IsShown() then _G.CharterFrame:Hide() end
+  self:OpenGameGuildWindow()
+  if name ~= "" then
+    self:CopyName(name)
+    self:Print("Use the invite button in the guild window, then paste " .. self.DisplayName(name) .. " (Cmd+V).")
+  else
+    self:Print("Use the invite button in the guild window to invite a player.")
   end
-  self:Print("Press Enter in chat to send the guild invite to " .. self.DisplayName(name) .. ".")
-  C_Timer.After(10, function() C:RequestRoster(true) end)
+  C_Timer.After(30, function() C:RequestRoster(true) end)
 end
 
 -- Right-click menu for any name in Charter --------------------------------------------

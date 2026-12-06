@@ -41,7 +41,8 @@ synced between guildmates over the guild addon channel. Beta.
   Private notes are never sent.
 - Alt links from public notes are suggestions only; an officer confirms.
 - Guild invite is Blizzard-UI only on Forever (even secure macros are
-  refused): use C:InviteToGuild, which puts /ginvite Name in the chat box.
+  refused): C:InviteToGuild opens the game's guild window for the user to
+  use its invite button. Never open the game's invite popup from Charter.
 - Promote/demote/remove are protected on Forever: never call the API
   directly; use C:SecureOverlay + C:SetSecureTarget (secure macro buttons on
   UIParent, positioned by screen coordinates and never anchored to Charter's
