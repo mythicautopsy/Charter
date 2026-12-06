@@ -1,17 +1,26 @@
--- Charter: guild professions - who in the guild has each profession, their
--- skill and recipe counts, and what they can craft, filtered by quality.
--- Professions come from guildmates who run Charter and, for everyone else,
--- from Profession Master if it's installed (see Professions.lua).
+-- Charter: guild professions. Left: the professions in the guild. Middle:
+-- the members with the chosen profession (or everyone matching a search).
+-- Right: every recipe of the member you click, grouped by quality. Recipes
+-- come from Profession Master (see Professions.lua); skill levels from
+-- guildmates who run Charter.
 local _, C = ...
 local UI = C.UI
 local col = UI.colors
 
-local LIST_X, LIST_W = 24, 200
-local AREA_X = LIST_X + LIST_W + 20
-local ROW_W = 600
+local LIST_X, LIST_W = 24, 200          -- profession list
+local AREA_X = LIST_X + LIST_W + 20     -- search, members and recipes
+local MEMBERS_W = 290                   -- member list (including its scroll bar)
+local LINE_H = 26                       -- a member line
+local RECIPE_H = 18                     -- a recipe line
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
+
 local QUALITY_HEX = {
   [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000", [6] = "ff71d5ff",
+}
+-- recipe groups in the right-hand panel, best first
+local GROUPS = {
+  { label = "Legendary", q = 5 }, { label = "Epic", q = 4 }, { label = "Rare", q = 3 },
+  { label = "Enchants", q = 6 }, { label = "Uncommon", q = 2 }, { label = "Common", q = 1 },
 }
 -- the quality filters: label, the qualities each covers, colour
 local FILTERS = {
@@ -23,7 +32,11 @@ local FILTERS = {
 }
 local DEFAULT_FILTERS = { rare = true, epic = true }
 
-local state = { prof = nil, search = "" }
+local state = { prof = nil, search = "", selected = nil }
+local page
+local profButtons, rows, recipeLines, groupHeads = {}, {}, {}, {}
+
+-- Filters --------------------------------------------------------------------------
 
 -- which qualities are shown (saved); none ticked shows everything
 local function filters()
@@ -48,14 +61,21 @@ local function allowedQualities()
   end
   return allowed, any
 end
-local page
-local profButtons, rows = {}, {}
 
 local function craftText(craft)
   return "|c" .. (QUALITY_HEX[craft.q] or "ffffffff") .. craft.n .. "|r"
 end
 
--- Every (character, profession) pair to show, best crafters first.
+local function linkTarget(link)
+  return type(link) == "string" and link:match("|H(.-)|h") or nil
+end
+
+local function itemKey(item) return item.rec.guid .. ":" .. item.prof.name end
+
+-- Data -------------------------------------------------------------------------------
+
+-- Every (character, profession) pair to list, best crafters first. Each item
+-- has all its crafts (for the recipe panel) and those of the chosen quality.
 local function collect()
   local g = C:Guild()
   local list, counts, hidden = {}, {}, 0
@@ -65,32 +85,34 @@ local function collect()
   for _, rec in pairs(g.members) do
     for _, p in ipairs(C:Professions(rec)) do
       counts[p.name] = (counts[p.name] or 0) + 1
-      local crafts = {}
+      local all, chosen = {}, {}
       for _, id in ipairs(p.crafts or {}) do
         local craft = C:PMCraft(id)
-        if craft and allowed[craft.q] then crafts[#crafts + 1] = craft end
+        if craft then
+          all[#all + 1] = craft
+          if allowed[craft.q] then chosen[#chosen + 1] = craft end
+        end
       end
       local show
       if query ~= "" then
         -- searching looks through every profession: names, professions and crafts
-        if C.DisplayName(rec.name):lower():find(query, 1, true) or p.name:lower():find(query, 1, true) then
-          show = true
-        else
+        show = C.DisplayName(rec.name):lower():find(query, 1, true) or p.name:lower():find(query, 1, true)
+        if not show then
           local matching = {}
-          for _, craft in ipairs(crafts) do
+          for _, craft in ipairs(chosen) do
             if craft.n:lower():find(query, 1, true) then matching[#matching + 1] = craft end
           end
-          if #matching > 0 then crafts, show = matching, true end
+          if #matching > 0 then chosen, show = matching, true end
         end
       else
         show = p.name == state.prof
       end
-      -- with Profession Master data, hide people with nothing of the chosen quality
-      if show and #crafts == 0 and p.crafts then
+      -- with Profession Master data, leave out people with nothing of the chosen quality
+      if show and #chosen == 0 and #all > 0 then
         show = false
         hidden = hidden + 1
       end
-      if show then list[#list + 1] = { rec = rec, prof = p, crafts = crafts } end
+      if show then list[#list + 1] = { rec = rec, prof = p, all = all, crafts = chosen } end
     end
   end
   table.sort(list, function(a, b)
@@ -101,38 +123,89 @@ local function collect()
   return list, counts, hidden
 end
 
--- Rows: one line per person (name, skill, recipes, crafts by quality, last
--- seen). Click a line to open their crafts underneath as a tidy list; hover a
--- craft for the item, shift-click to link it in chat.
-local LINE_H = 26                -- a member's line
-local CRAFT_H, CRAFT_W = 18, 210 -- one craft in the open list
-local MAX_OPEN = 36              -- crafts listed when open; the rest are counted
-local QUALITY_SHOWN = { 5, 4, 3, 6, 2, 1 }   -- order of the per-quality counts
-
-state.open = {}
-
--- column positions from the right edge of a row
-local COLS = {
-  skill   = { right = 330, w = 60,  label = "Skill" },
-  recipes = { right = 260, w = 60,  label = "Recipes" },
-  crafts  = { right = 100, w = 150, label = "Crafts" },
-  seen    = { right = 12,  w = 80,  label = "Seen" },
-}
-
-local function linkTarget(link)
-  return type(link) == "string" and link:match("|H(.-)|h") or nil
+-- counts of the chosen crafts per quality, each in its colour ("1 · 12")
+local function craftCounts(crafts)
+  local n = {}
+  for _, c in ipairs(crafts) do n[c.q] = (n[c.q] or 0) + 1 end
+  local parts = {}
+  for _, grp in ipairs(GROUPS) do
+    if n[grp.q] then parts[#parts + 1] = "|c" .. QUALITY_HEX[grp.q] .. n[grp.q] .. "|r" end
+  end
+  return table.concat(parts, MUTED .. " · |r")
 end
 
-local function openKey(item) return item.rec.guid .. ":" .. item.prof.name end
+-- Member list ------------------------------------------------------------------------
 
-local function makeCraftLine(row)
-  local b = CreateFrame("Button", nil, row)
-  b:SetSize(CRAFT_W, CRAFT_H)
+local function makeRow(parent)
+  local r = CreateFrame("Button", nil, parent)
+  r:SetHeight(LINE_H)
+  r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  r.bg = r:CreateTexture(nil, "BACKGROUND")
+  r.bg:SetAllPoints()
+  r.mark = r:CreateTexture(nil, "ARTWORK")     -- gold bar on the selected member
+  r.mark:SetPoint("TOPLEFT")
+  r.mark:SetPoint("BOTTOMLEFT")
+  r.mark:SetWidth(3)
+  r.mark:SetColorTexture(col.gold[1], col.gold[2], col.gold[3], 1)
+  r.name = UI.Text(r, 13)
+  r.name:SetPoint("LEFT", 12, 0)
+  r.name:SetJustifyH("LEFT")
+  r.name:SetWordWrap(false)
+  r.right = UI.Text(r, 12, col.soft)
+  r.right:SetPoint("RIGHT", -10, 0)
+  r.right:SetJustifyH("RIGHT")
+  r.name:SetPoint("RIGHT", r.right, "LEFT", -8, 0)
+  r:SetScript("OnEnter", function(self)
+    if not self.selected then self.bg:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1) end
+  end)
+  r:SetScript("OnLeave", function(self) self:Paint() end)
+  -- background: selected, or zebra stripes so long lists are easy to follow
+  function r:Paint()
+    if self.selected then
+      self.bg:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1)
+    else
+      self.bg:SetColorTexture(col.panel[1], col.panel[2], col.panel[3], (self.index or 1) % 2 == 0 and 0.6 or 0.2)
+    end
+  end
+  r:SetScript("OnClick", function(self, button)
+    if not self.item then return end
+    if button == "RightButton" then
+      C:ShowNameMenu(self, self.item.rec, self.item.rec.name)
+      return
+    end
+    state.selected = itemKey(self.item)
+    C:RefreshProfessionsPage()
+  end)
+  return r
+end
+
+local function fillRow(r, item, searching, index, selected)
+  r.item, r.selected, r.index = item, selected, index
+  local rec = item.rec
+  r:Paint()
+  r.mark:SetShown(selected)
+  r.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
+    .. (searching and (MUTED .. "  " .. item.prof.name .. "|r") or ""))
+  r.name:SetAlpha(rec.online and 1 or 0.65)
+  r.right:SetText(craftCounts(item.crafts))
+end
+
+-- Recipe panel -----------------------------------------------------------------------
+
+local function makeRecipeLine(parent)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetHeight(RECIPE_H)
   b.text = UI.Text(b, 12)
-  b.text:SetPoint("LEFT")
-  b.text:SetPoint("RIGHT")
+  b.text:SetPoint("LEFT", 4, 0)
+  b.text:SetPoint("RIGHT", -4, 0)
+  b.text:SetJustifyH("LEFT")
   b.text:SetWordWrap(false)
+  b.hl = b:CreateTexture(nil, "BACKGROUND")
+  b.hl:SetAllPoints()
+  b.hl:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1)
+  b.hl:Hide()
   b:SetScript("OnEnter", function(self)
+    self.hl:Show()
     if not self.craft then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     local target = linkTarget(self.craft.l) or linkTarget(self.craft.s)
@@ -142,7 +215,7 @@ local function makeCraftLine(row)
     GameTooltip:AddLine("Shift-click to link it in chat", 0.55, 0.58, 0.63)
     GameTooltip:Show()
   end)
-  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
   b:SetScript("OnClick", function(self)
     if self.craft and IsShiftKeyDown() then
       local link = self.craft.l or self.craft.s
@@ -153,134 +226,79 @@ local function makeCraftLine(row)
   return b
 end
 
-local function makeRow(parent)
-  local r = CreateFrame("Frame", nil, parent)
-  r.line = CreateFrame("Button", nil, r)
-  r.line:SetPoint("TOPLEFT")
-  r.line:SetPoint("TOPRIGHT")
-  r.line:SetHeight(LINE_H)
-  r.line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  r.bg = r:CreateTexture(nil, "BACKGROUND")
-  r.bg:SetAllPoints()
-  r.hover = r.line:CreateTexture(nil, "BACKGROUND", nil, 1)
-  r.hover:SetAllPoints()
-  r.hover:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1)
-  r.hover:Hide()
-  r.sep = r:CreateTexture(nil, "BORDER")
-  r.sep:SetPoint("BOTTOMLEFT")
-  r.sep:SetPoint("BOTTOMRIGHT")
-  r.sep:SetHeight(1)
-  r.sep:SetColorTexture(col.border[1], col.border[2], col.border[3], 0.6)
-  r.arrow = UI.Text(r.line, 11, col.muted)
-  r.arrow:SetPoint("LEFT", 8, 0)
-  r.name = UI.Text(r.line, 13)
-  r.name:SetPoint("LEFT", 24, 0)
-  r.name:SetWordWrap(false)
-  r.cols = {}
-  for key, c in pairs(COLS) do
-    local t = UI.Text(r.line, 12, key == "seen" and col.muted or col.soft)
-    t:SetWidth(c.w)
-    t:SetJustifyH("RIGHT")
-    t:SetPoint("RIGHT", r.line, "RIGHT", -c.right, 0)
-    r.cols[key] = t
+local function fillRecipes(item)
+  local d = page.detail
+  for _, b in ipairs(recipeLines) do b:Hide(); b.craft = nil end
+  for _, h in ipairs(groupHeads) do h:Hide() end
+  if not item then
+    d.title:SetText("")
+    d.sub:SetText("")
+    d.hint:SetText(MUTED .. "Click a member to see all their recipes.|r")
+    d.hint:Show()
+    d.child:SetHeight(10)
+    return
   end
-  r.name:SetPoint("RIGHT", r.cols.skill, "LEFT", -8, 0)
-  r.name:SetJustifyH("LEFT")
-  r.note = UI.Text(r, 12, col.muted)
-  r.note:SetPoint("TOPLEFT", 24, -LINE_H - 2)
-  r.lines = {}
-  r.line:SetScript("OnEnter", function(self)
-    r.hover:Show()
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Click to open their card with all their recipes")
-    GameTooltip:AddLine("Right-click for whisper, invite and more", 0.55, 0.58, 0.63)
-    GameTooltip:Show()
-  end)
-  r.line:SetScript("OnLeave", function() r.hover:Hide(); GameTooltip:Hide() end)
-  r.line:SetScript("OnClick", function(_, button)
-    if not r.item then return end
-    if button == "RightButton" then
-      C:ShowNameMenu(r.line, r.item.rec, r.item.rec.name)
-      return
-    end
-    -- their card, with every recipe, opens on the Roster tab
-    C:OpenMember(r.item.rec)
-  end)
-  return r
-end
-
--- craft counts per quality, each in its quality colour ("1 · 12" = 1 epic, 12 rare)
-local function craftCounts(crafts)
-  local n = {}
-  for _, c in ipairs(crafts) do n[c.q] = (n[c.q] or 0) + 1 end
-  local parts = {}
-  for _, q in ipairs(QUALITY_SHOWN) do
-    if n[q] then parts[#parts + 1] = "|c" .. QUALITY_HEX[q] .. n[q] .. "|r" end
-  end
-  return #parts > 0 and table.concat(parts, MUTED .. " · |r") or (MUTED .. "-|r")
-end
-
-local function fillRow(r, item, searching, rowW, index)
-  r.item = item
   local rec, p = item.rec, item.prof
-  local open = state.open[openKey(item)] and true or false
-  r.isOpen = open
-  -- zebra stripes keep long lists easy to follow
-  r.bg:SetColorTexture(col.panel[1], col.panel[2], col.panel[3], index % 2 == 0 and 0.55 or 0.25)
-  r.arrow:SetText("")
-  local name = "|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
-  r.name:SetText(name .. (searching and ("  " .. GOLD .. p.name .. "|r") or ""))
-  r.name:SetAlpha(rec.online and 1 or 0.7)
-  r.cols.skill:SetText(p.rank and (p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "")) or (MUTED .. "-|r"))
-  r.cols.recipes:SetText(p.recipes or (MUTED .. "-|r"))
-  r.cols.crafts:SetText(craftCounts(item.crafts))
-  r.cols.seen:SetText(rec.online and "|cff7fd18bonline|r" or C.Ago(rec.lastOnline))
+  d.title:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r")
+  local sub = { GOLD .. p.name .. "|r" }
+  if p.rank then sub[#sub + 1] = "skill " .. p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
+  if p.recipes then sub[#sub + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
+  sub[#sub + 1] = rec.online and "|cff7fd18bonline|r" or ("seen " .. C.Ago(rec.lastOnline))
+  d.sub:SetText(table.concat(sub, MUTED .. " · |r"))
 
-  -- the open list: crafts in columns, best first
-  local shown = open and math.min(#item.crafts, MAX_OPEN) or 0
-  local perCol = 0
-  if shown > 0 then
-    local columns = math.max(1, math.floor((rowW - 36) / CRAFT_W))
-    perCol = math.ceil(shown / columns)
+  if #item.all == 0 then
+    d.hint:SetText(MUTED .. (C:PMEntry(rec) and "No recipes recorded." or "Recipes unknown: Profession Master has no data for them.") .. "|r")
+    d.hint:Show()
+    d.child:SetHeight(10)
+    return
   end
-  for i = 1, math.max(#r.lines, shown) do
-    local b = r.lines[i]
-    if i <= shown then
-      b = b or makeCraftLine(r)
-      r.lines[i] = b
-      local c = item.crafts[i]
-      b.craft = c
-      b.text:SetText(craftText(c))
-      b:ClearAllPoints()
-      local column, line = math.floor((i - 1) / perCol), (i - 1) % perCol
-      b:SetPoint("TOPLEFT", 24 + column * CRAFT_W, -LINE_H - 4 - line * CRAFT_H)
-      b:Show()
-    elseif b then
-      b:Hide()
-      b.craft = nil
+  d.hint:Hide()
+
+  -- group the recipes by quality, best first
+  local byQ = {}
+  for _, craft in ipairs(item.all) do
+    byQ[craft.q] = byQ[craft.q] or {}
+    table.insert(byQ[craft.q], craft)
+  end
+  local w = d.child:GetWidth()
+  local y, li, hi = 0, 0, 0
+  for _, grp in ipairs(GROUPS) do
+    local list = byQ[grp.q]
+    if list then
+      table.sort(list, function(a, b) return a.n < b.n end)
+      hi = hi + 1
+      local h = groupHeads[hi]
+      if not h then
+        h = UI.Text(d.child, 11, col.muted)
+        groupHeads[hi] = h
+      end
+      if hi > 1 then y = y + 8 end
+      h:ClearAllPoints()
+      h:SetPoint("TOPLEFT", 4, -y)
+      h:SetText("|c" .. QUALITY_HEX[grp.q] .. grp.label:upper() .. "|r" .. MUTED .. "  " .. #list .. "|r")
+      h:Show()
+      y = y + 18
+      for _, craft in ipairs(list) do
+        li = li + 1
+        local b = recipeLines[li]
+        if not b then
+          b = makeRecipeLine(d.child)
+          recipeLines[li] = b
+        end
+        b.craft = craft
+        b.text:SetText(craftText(craft))
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 0, -y)
+        b:SetWidth(w)
+        b:Show()
+        y = y + RECIPE_H
+      end
     end
   end
-  local h = LINE_H
-  local more = open and (#item.crafts - shown) or 0
-  if open and more > 0 then
-    r.note:SetText(more .. " more not listed: turn off a filter or search to narrow it down.")
-    r.note:ClearAllPoints()
-    r.note:SetPoint("TOPLEFT", 24, -LINE_H - 4 - perCol * CRAFT_H - 2)
-    r.note:Show()
-    h = h + perCol * CRAFT_H + 28
-  elseif open and #item.crafts == 0 then
-    r.note:SetText(C:PMEntry(rec) and "Nothing of the chosen quality." or "Crafts unknown: Profession Master has no data for them.")
-    r.note:ClearAllPoints()
-    r.note:SetPoint("TOPLEFT", 24, -LINE_H - 2)
-    r.note:Show()
-    h = h + 22
-  else
-    r.note:Hide()
-    if shown > 0 then h = h + perCol * CRAFT_H + 10 end
-  end
-  r:SetHeight(h)
-  return h
+  d.child:SetHeight(math.max(y + 8, 10))
 end
+
+-- Page -------------------------------------------------------------------------------
 
 local function build(p)
   page = p
@@ -323,8 +341,8 @@ local function build(p)
     end)
     b:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-      GameTooltip:AddLine("Show " .. def.label:lower() .. (def.key == "enchant" and "" or " crafts"))
-      GameTooltip:AddLine("Click to turn on or off. With none on, everything shows.", 0.55, 0.58, 0.63, true)
+      GameTooltip:AddLine("Show members with " .. def.label:lower() .. (def.key == "enchant" and "" or " crafts"))
+      GameTooltip:AddLine("Click to turn on or off. With none on, everyone shows.", 0.55, 0.58, 0.63, true)
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -333,37 +351,51 @@ local function build(p)
   end
 
   p.summary = UI.Text(p, 11, col.muted)
-  p.summary:SetPoint("TOPLEFT", AREA_X, -48)
+  p.summary:SetPoint("TOPLEFT", AREA_X, -50)
+  p.summary:SetWidth(MEMBERS_W)
+  p.summary:SetWordWrap(false)
 
-  -- column headings over the list
-  p.header = CreateFrame("Frame", nil, p)
-  p.header:SetPoint("TOPLEFT", AREA_X, -66)
-  p.header:SetPoint("RIGHT", p, "RIGHT", -34, 0)
-  p.header:SetHeight(18)
-  local nameHead = UI.Text(p.header, 11, col.muted)
-  nameHead:SetPoint("LEFT", 24, 0)
-  nameHead:SetText("Name")
-  for _, c in pairs(COLS) do
-    local t = UI.Text(p.header, 11, col.muted)
-    t:SetWidth(c.w)
-    t:SetJustifyH("RIGHT")
-    t:SetPoint("RIGHT", p.header, "RIGHT", -c.right - 4, 0)
-    t:SetText(c.label)
-  end
-
+  -- members
   local scroll = CreateFrame("ScrollFrame", "CharterProfessionsScroll", p, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", AREA_X, -86)
-  scroll:SetPoint("BOTTOMRIGHT", -34, 16)
+  scroll:SetPoint("TOPLEFT", AREA_X, -70)
+  scroll:SetPoint("BOTTOMLEFT", AREA_X, 16)
+  scroll:SetWidth(MEMBERS_W - 22)
   local child = CreateFrame("Frame", nil, scroll)
-  child:SetSize(ROW_W, 10)
+  child:SetSize(MEMBERS_W - 24, 10)
   scroll:SetScrollChild(child)
   p.scroll, p.child = scroll, child
 
   p.empty = UI.Text(child, 12, col.muted)
-  p.empty:SetPoint("TOPLEFT", 4, -8)
-  p.empty:SetWidth(ROW_W - 8)
+  p.empty:SetPoint("TOPLEFT", 8, -8)
+  p.empty:SetWidth(MEMBERS_W - 40)
   p.empty:SetWordWrap(true)
   p.empty:SetJustifyV("TOP")
+
+  -- recipes of the selected member
+  local d = UI.Box(p, col.well, col.border)
+  d:SetPoint("TOPLEFT", AREA_X + MEMBERS_W + 10, -50)
+  d:SetPoint("BOTTOMRIGHT", -16, 16)
+  d.title = UI.Text(d, 15)
+  d.title:SetPoint("TOPLEFT", 14, -12)
+  d.title:SetPoint("RIGHT", -14, 0)
+  d.title:SetJustifyH("LEFT")
+  d.sub = UI.Text(d, 11, col.muted)
+  d.sub:SetPoint("TOPLEFT", 14, -32)
+  d.sub:SetPoint("RIGHT", -14, 0)
+  d.sub:SetJustifyH("LEFT")
+  d.hint = UI.Text(d, 12, col.muted)
+  d.hint:SetPoint("TOPLEFT", 14, -60)
+  d.hint:SetPoint("RIGHT", -14, 0)
+  d.hint:SetJustifyH("LEFT")
+  d.hint:SetWordWrap(true)
+  local rs = CreateFrame("ScrollFrame", "CharterRecipeScroll", d, "UIPanelScrollFrameTemplate")
+  rs:SetPoint("TOPLEFT", 10, -56)
+  rs:SetPoint("BOTTOMRIGHT", -30, 10)
+  local rc = CreateFrame("Frame", nil, rs)
+  rc:SetSize(200, 10)
+  rs:SetScrollChild(rc)
+  d.scroll, d.child = rs, rc
+  p.detail = d
 end
 
 local function profButton(i)
@@ -378,6 +410,7 @@ local function profButton(i)
   b.count:SetPoint("RIGHT", -10, 0)
   b:SetScript("OnClick", function(self)
     state.prof = self.prof
+    state.selected = nil
     if state.search ~= "" then page.search.edit:SetText("") end
     C:RefreshProfessionsPage()
     page.scroll:SetVerticalScroll(0)
@@ -404,34 +437,42 @@ function C:RefreshProfessionsPage()
   end
   for i = #names + 1, #profButtons do profButtons[i]:Hide() end
 
+  -- keep the selection if it's still listed, otherwise pick the first member
+  local selectedItem
+  for _, item in ipairs(list) do
+    if itemKey(item) == state.selected then selectedItem = item end
+  end
+  if not selectedItem and list[1] then
+    selectedItem = list[1]
+    state.selected = itemKey(selectedItem)
+  end
+
   local searching = state.search ~= ""
-  -- rows fill the width, which changes when the window is resized
-  local rowW = math.max(520, math.floor((page.scroll:GetWidth() or ROW_W) - 4))
-  page.child:SetWidth(rowW)
-  page.empty:SetWidth(rowW - 8)
-  local y = 0
+  local rowW = MEMBERS_W - 24
   for i, item in ipairs(list) do
     local r = rows[i] or makeRow(page.child)
     rows[i] = r
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", 0, -y)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * LINE_H)
     r:SetWidth(rowW)
-    y = y + fillRow(r, item, searching, rowW, i)
+    fillRow(r, item, searching, i, item == selectedItem)
     r:Show()
   end
   for i = #list + 1, #rows do rows[i]:Hide(); rows[i].item = nil end
-  page.child:SetHeight(math.max(y, 10))
+  page.child:SetHeight(math.max(#list * LINE_H, 10))
 
-  local craftCount = 0
-  for _, item in ipairs(list) do craftCount = craftCount + #item.crafts end
+  -- the recipe panel fills the rest of the width
+  local d = page.detail
+  d.child:SetWidth(math.max(150, (d.scroll:GetWidth() or 200) - 4))
+  fillRecipes(selectedItem)
+
   local _, filtered = allowedQualities()
-  local extra = (filtered and hidden > 0) and (" · " .. hidden .. " more with none of the chosen quality") or ""
+  local extra = (filtered and hidden > 0) and (", " .. hidden .. " hidden by filters") or ""
   if searching then
     page.summary:SetText(MUTED .. #list .. (#list == 1 and " match" or " matches") .. extra .. "|r")
   elseif state.prof then
     page.summary:SetText(GOLD .. state.prof .. "|r" .. MUTED .. " · " .. #list
-      .. (#list == 1 and " member" or " members") .. " · " .. craftCount
-      .. (craftCount == 1 and " craft" or " crafts") .. extra .. "|r")
+      .. (#list == 1 and " member" or " members") .. extra .. "|r")
   else
     page.summary:SetText("")
   end
@@ -449,7 +490,7 @@ function C:RefreshProfessionsPage()
   local g = self:Guild()
   local pmLine = g and g.pmScanned and ("Profession Master read " .. self.Ago(g.pmScanned) .. ".") or
     (rawget(_G, "PM_Data") and "Profession Master: read at your next login." or "Install Profession Master to see guildmates' recipes.")
-  page.source:SetText("Crafts come from Profession Master. Skill levels come from guildmates who run Charter.\n\n" .. pmLine)
+  page.source:SetText("Recipes come from Profession Master. Skill levels come from guildmates who run Charter.\n\n" .. pmLine)
 end
 
 C:RegisterPage("professions", build, function() C:RefreshProfessionsPage() end)
