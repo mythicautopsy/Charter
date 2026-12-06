@@ -248,9 +248,9 @@ local win
 
 local TABS = {
   { key = "roster",   label = "Roster" },
-  { key = "overview", label = "Overview" },
   { key = "professions", label = "Professions" },
   { key = "log",      label = "Log",      officer = true },
+  { key = "overview", label = "Overview" },
   { key = "settings", label = "Settings" },
 }
 
