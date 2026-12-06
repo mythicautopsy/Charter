@@ -192,7 +192,7 @@ local function makeRow(parent)
   r.line:SetScript("OnEnter", function(self)
     r.hover:Show()
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Click to " .. (r.isOpen and "hide" or "show") .. " their crafts")
+    GameTooltip:AddLine("Click to open their card with all their recipes")
     GameTooltip:AddLine("Right-click for whisper, invite and more", 0.55, 0.58, 0.63)
     GameTooltip:Show()
   end)
@@ -203,9 +203,8 @@ local function makeRow(parent)
       C:ShowNameMenu(r.line, r.item.rec, r.item.rec.name)
       return
     end
-    local key = openKey(r.item)
-    state.open[key] = not state.open[key] or nil
-    C:RefreshProfessionsPage()
+    -- their card, with every recipe, opens on the Roster tab
+    C:OpenMember(r.item.rec)
   end)
   return r
 end
@@ -228,7 +227,7 @@ local function fillRow(r, item, searching, rowW, index)
   r.isOpen = open
   -- zebra stripes keep long lists easy to follow
   r.bg:SetColorTexture(col.panel[1], col.panel[2], col.panel[3], index % 2 == 0 and 0.55 or 0.25)
-  r.arrow:SetText(#item.crafts > 0 and (open and "-" or "+") or "")
+  r.arrow:SetText("")
   local name = "|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
   r.name:SetText(name .. (searching and ("  " .. GOLD .. p.name .. "|r") or ""))
   r.name:SetAlpha(rec.online and 1 or 0.7)

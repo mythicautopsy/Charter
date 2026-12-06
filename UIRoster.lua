@@ -7,6 +7,10 @@ local ROW_H = 24
 local LIST_W = 320       -- guild list column on the right
 local CARD_W = 300       -- member card, shown beside the window
 local MOTD_H = 96        -- message of the day box above the chat
+-- recipe colours on the card, by quality (6 = enchants)
+local QUALITY_HEX = {
+  [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000", [6] = "ff71d5ff",
+}
 local COLS = {
   { key = "name",   label = "Name",  x = 26,  w = 120 },
   { key = "class",  label = "Class", x = 150, w = 62 },
@@ -486,28 +490,6 @@ local function detailsText(rec)
     table.insert(lines, "Plays: " .. plays)
   end
 
-  local profs = C:Professions(rec)
-  if #profs > 0 then
-    section(lines, "PROFESSIONS")
-    for _, p in ipairs(profs) do
-      local detail = {}
-      if p.rank then detail[#detail + 1] = p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
-      if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
-      local rare = 0
-      for _, id in ipairs(p.crafts or {}) do
-        local craft = C:PMCraft(id)
-        if craft and craft.q >= 3 and craft.q <= 5 then rare = rare + 1 end
-      end
-      if rare > 0 then detail[#detail + 1] = rare .. " rare or epic" end
-      table.insert(lines, p.name .. MUTED .. "  " .. table.concat(detail, " · ") .. "|r")
-    end
-    if profs[1].fromPM then
-      local pm = C:PMEntry(rec)
-      local when = pm and pm.updated and pm.updated > 0 and (", updated " .. C.Ago(pm.updated)) or ""
-      table.insert(lines, MUTED .. "From Profession Master" .. when .. "|r")
-    end
-  end
-
   if main then
     section(lines, "SAME PLAYER")
     table.insert(lines, charLine(main, " (main)"))
@@ -556,6 +538,34 @@ local function detailsText(rec)
   section(lines, "HISTORY")
   if #hist == 0 then table.insert(hist, MUTED .. "Nothing recorded yet.|r") end
   for _, h in ipairs(hist) do table.insert(lines, h) end
+
+  -- professions last: each with its full recipe list, best quality first
+  local profs = C:Professions(rec)
+  if #profs > 0 then
+    for _, p in ipairs(profs) do
+      local detail = {}
+      if p.rank then detail[#detail + 1] = p.rank .. (p.max and p.max > 0 and ("/" .. p.max) or "") end
+      if p.recipes then detail[#detail + 1] = p.recipes .. (p.recipes == 1 and " recipe" or " recipes") end
+      section(lines, p.name:upper() .. (#detail > 0 and (MUTED .. "  " .. table.concat(detail, " · ") .. "|r") or ""))
+      local any = false
+      for _, id in ipairs(p.crafts or {}) do
+        local craft = C:PMCraft(id)
+        if craft then
+          any = true
+          table.insert(lines, "|c" .. (QUALITY_HEX[craft.q] or "ffffffff") .. craft.n .. "|r")
+        end
+      end
+      if not any then
+        table.insert(lines, MUTED .. (C:PMEntry(rec) and "No recipes recorded." or "Recipes unknown: Profession Master has no data for them.") .. "|r")
+      end
+    end
+    local pm = C:PMEntry(rec)
+    if pm then
+      local when = pm.updated and pm.updated > 0 and (", updated " .. C.Ago(pm.updated)) or ""
+      table.insert(lines, " ")
+      table.insert(lines, MUTED .. "Recipes from Profession Master" .. when .. "|r")
+    end
+  end
 
   return table.concat(lines, "\n")
 end

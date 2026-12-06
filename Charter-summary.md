@@ -168,6 +168,10 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   36 crafts in 210px columns (hover = SetHyperlink of the item or enchant
   link, shift-click = InsertLink). pmCrafts also keeps .s (recipe link) and
   .i (icon).
+- User didn't like the expanding table either: a line click now opens the
+  member card (OpenMember), and the card's details end with each
+  profession and its full recipe list (all qualities, coloured, best
+  first). The expand code in UIProfessions is unused (state.open never set).
 
 ### 0.3.4 (released 6 Dec 2026, full release)
 - First try (hide CommunitiesFrame in combat) was blocked: "Interface
