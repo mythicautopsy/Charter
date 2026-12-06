@@ -93,26 +93,28 @@ local function collect()
           if allowed[craft.q] then chosen[#chosen + 1] = craft end
         end
       end
-      local show
+      local show, matches
       if query ~= "" then
-        -- searching looks through every profession: names, professions and crafts
-        show = C.DisplayName(rec.name):lower():find(query, 1, true) or p.name:lower():find(query, 1, true)
-        if not show then
-          local matching = {}
-          for _, craft in ipairs(chosen) do
-            if craft.n:lower():find(query, 1, true) then matching[#matching + 1] = craft end
-          end
-          if #matching > 0 then chosen, show = matching, true end
+        -- searching looks through every profession and every recipe, whatever
+        -- the quality filters say: who can make it?
+        matches = {}
+        for _, craft in ipairs(all) do
+          if craft.n:lower():find(query, 1, true) then matches[#matches + 1] = craft end
         end
+        show = #matches > 0 or C.DisplayName(rec.name):lower():find(query, 1, true)
+          or p.name:lower():find(query, 1, true)
+        if #matches > 0 then chosen = matches end
       else
         show = p.name == state.prof
+        -- with Profession Master data, leave out people with nothing of the chosen quality
+        if show and #chosen == 0 and #all > 0 then
+          show = false
+          hidden = hidden + 1
+        end
       end
-      -- with Profession Master data, leave out people with nothing of the chosen quality
-      if show and #chosen == 0 and #all > 0 then
-        show = false
-        hidden = hidden + 1
+      if show then
+        list[#list + 1] = { rec = rec, prof = p, all = all, crafts = chosen, matches = matches and #matches > 0 and matches or nil }
       end
-      if show then list[#list + 1] = { rec = rec, prof = p, all = all, crafts = chosen } end
     end
   end
   table.sort(list, function(a, b)
@@ -154,6 +156,7 @@ local function makeRow(parent)
   r.right = UI.Text(r, 12, col.soft)
   r.right:SetPoint("RIGHT", -10, 0)
   r.right:SetJustifyH("RIGHT")
+  r.right:SetWordWrap(false)
   r.name:SetPoint("RIGHT", r.right, "LEFT", -8, 0)
   r:SetScript("OnEnter", function(self)
     if not self.selected then self.bg:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1) end
@@ -187,7 +190,13 @@ local function fillRow(r, item, searching, index, selected)
   r.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
     .. (searching and (MUTED .. "  " .. item.prof.name .. "|r") or ""))
   r.name:SetAlpha(rec.online and 1 or 0.65)
-  r.right:SetText(craftCounts(item.crafts))
+  if item.matches then
+    -- the recipe they can make, plus how many more matched
+    local more = #item.matches - 1
+    r.right:SetText(craftText(item.matches[1]) .. (more > 0 and (MUTED .. " +" .. more .. "|r") or ""))
+  else
+    r.right:SetText(craftCounts(item.crafts))
+  end
 end
 
 -- Recipe panel -----------------------------------------------------------------------
@@ -262,8 +271,14 @@ local function fillRecipes(item)
   end
   local w = d.child:GetWidth()
   local y, li, hi = 0, 0, 0
+  -- what you searched for comes first
+  local groups = {}
+  if item.matches then groups[1] = { label = "Matches your search", list = item.matches } end
   for _, grp in ipairs(GROUPS) do
-    local list = byQ[grp.q]
+    if byQ[grp.q] then groups[#groups + 1] = { label = grp.label, q = grp.q, list = byQ[grp.q] } end
+  end
+  for _, grp in ipairs(groups) do
+    local list = grp.list
     if list then
       table.sort(list, function(a, b) return a.n < b.n end)
       hi = hi + 1
@@ -275,7 +290,7 @@ local function fillRecipes(item)
       if hi > 1 then y = y + 8 end
       h:ClearAllPoints()
       h:SetPoint("TOPLEFT", 4, -y)
-      h:SetText("|c" .. QUALITY_HEX[grp.q] .. grp.label:upper() .. "|r" .. MUTED .. "  " .. #list .. "|r")
+      h:SetText((grp.q and ("|c" .. QUALITY_HEX[grp.q]) or GOLD) .. grp.label:upper() .. "|r" .. MUTED .. "  " .. #list .. "|r")
       h:Show()
       y = y + 18
       for _, craft in ipairs(list) do
@@ -319,7 +334,7 @@ local function build(p)
 
   p.search = UI.EditBox(p, 240, 26)
   p.search:SetPoint("TOPLEFT", AREA_X, -14)
-  p.search.placeholder:SetText("Search names, professions or crafts")
+  p.search.placeholder:SetText("Search a recipe, name or profession")
   p.search.edit:SetScript("OnTextChanged", function(self)
     p.search.placeholder:SetShown(self:GetText() == "")
     state.search = C.Clean(self:GetText(), 40) or ""
@@ -469,7 +484,10 @@ function C:RefreshProfessionsPage()
   local _, filtered = allowedQualities()
   local extra = (filtered and hidden > 0) and (", " .. hidden .. " hidden by filters") or ""
   if searching then
-    page.summary:SetText(MUTED .. #list .. (#list == 1 and " match" or " matches") .. extra .. "|r")
+    local makers = 0
+    for _, item in ipairs(list) do if item.matches then makers = makers + 1 end end
+    page.summary:SetText(MUTED .. (makers > 0 and (makers .. (makers == 1 and " member can" or " members can") .. " make \"" .. state.search .. "\"")
+      or (#list .. (#list == 1 and " match" or " matches"))) .. "|r")
   elseif state.prof then
     page.summary:SetText(GOLD .. state.prof .. "|r" .. MUTED .. " · " .. #list
       .. (#list == 1 and " member" or " members") .. extra .. "|r")
@@ -482,7 +500,7 @@ function C:RefreshProfessionsPage()
     page.empty:SetText("No professions known yet. They come from guildmates who run Charter"
       .. (rawget(_G, "PM_Data") and ", and from Profession Master once you've logged in with it." or ", and from Profession Master if you install it."))
   elseif searching then
-    page.empty:SetText("Nobody matches \"" .. state.search .. "\". Search looks at names, professions and crafts of the chosen qualities.")
+    page.empty:SetText("Nobody can make \"" .. state.search .. "\". Search looks at names, professions and every recipe Profession Master knows about.")
   else
     page.empty:SetText("Nobody with " .. tostring(state.prof) .. " has crafts of the chosen quality. Turn on another filter above.")
   end
