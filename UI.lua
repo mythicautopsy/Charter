@@ -119,6 +119,37 @@ function UI.EditBox(parent, width, height)
   return box
 end
 
+-- A small "x" at the right of an edit box that empties it. Call it after the
+-- box's own OnTextChanged is set (SetScript would drop this hook).
+function UI.AddClear(box)
+  local e = box.edit
+  e:SetPoint("BOTTOMRIGHT", -24, 0)
+  local x = CreateFrame("Button", nil, box)
+  x:SetSize(20, 20)
+  x:SetPoint("RIGHT", -3, 0)
+  x.text = UI.Text(x, 13, col.muted)
+  x.text:SetPoint("CENTER", 0, 1)
+  x.text:SetText("x")
+  x:SetScript("OnEnter", function(self)
+    self.text:SetTextColor(col.text[1], col.text[2], col.text[3])
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Clear")
+    GameTooltip:Show()
+  end)
+  x:SetScript("OnLeave", function(self)
+    self.text:SetTextColor(col.muted[1], col.muted[2], col.muted[3])
+    GameTooltip:Hide()
+  end)
+  x:SetScript("OnClick", function()
+    e:SetText("")
+    e:ClearFocus()
+  end)
+  x:Hide()
+  e:HookScript("OnTextChanged", function(self) x:SetShown(self:GetText() ~= "") end)
+  box.clear = x
+  return x
+end
+
 function UI.Divider(parent)
   local t = parent:CreateTexture(nil, "ARTWORK")
   t:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)

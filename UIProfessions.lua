@@ -341,6 +341,7 @@ local function build(p)
     C:RefreshProfessionsPage()
   end)
   p.search.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  UI.AddClear(p.search)
 
   -- quality filters: click to show or hide that quality
   p.filterButtons = {}

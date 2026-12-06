@@ -711,6 +711,7 @@ local function build(p)
     state.offset = 0
     C:RefreshRoster()
   end)
+  UI.AddClear(search)
 
   p.chips = {}
   local defs = {
