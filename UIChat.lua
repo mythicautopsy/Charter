@@ -24,7 +24,20 @@ function C.ChatFormat(m)
   -- clickable name: left-click whispers, right-click opens Charter's menu
   who = "|Haddon:Charter:" .. (m.sender or "") .. "|h" .. who .. "|h"
   local tag = m.channel == "OFFICER" and "[O] " or ""
-  return "|cff8d93a0" .. date("%H:%M", m.t) .. "|r |c" .. hex .. tag .. "|r" .. who .. ": |c" .. hex .. m.text .. "|r"
+  return "|cff8d93a0" .. date("%H:%M", m.t) .. "|r |c" .. hex .. tag .. "|r" .. who .. ": |c" .. hex .. C.LinkifyURLs(m.text, hex) .. "|r"
+end
+
+-- Web addresses in a message become clickable (Charter shows them ready to
+-- copy: WoW can't open websites). Words with game links or colours in them
+-- are left alone.
+function C.LinkifyURLs(text, hex)
+  return (tostring(text):gsub("%S+", function(w)
+    if w:find("|", 1, true) then return w end
+    if w:match("^[Hh][Tt][Tt][Pp][Ss]?://") or w:match("^www%.") or w:match("^discord%.gg/") then
+      return "|cff71d5ff|Haddon:Charter:url:" .. w .. "|h[" .. w .. "]|h|r|c" .. (hex or "ffffffff")
+    end
+    return w
+  end))
 end
 
 local function store(channel, text, sender, guid)
@@ -38,21 +51,45 @@ local function store(channel, text, sender, guid)
   end
 end
 
--- Register a ScrollingMessageFrame to receive chat, filled with this session's history.
-local function onNameClick(frame, link, _, button)
-  local name = link:match("^addon:Charter:(.+)$")
-  if not name then return end
-  if button == "RightButton" then
-    C:ShowNameMenu(frame, C:FindByName(name), name)
-  else
-    local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
-    if send then send(name) end
+-- Links in Charter's chat behave like the game's: player names (Charter's
+-- own link) whisper on click and open the menu on right-click; web addresses
+-- open ready to copy; anything else (items, recipes, quests, spells) goes to
+-- the game's own link handling (item card, shift-click to chat, ctrl-click to
+-- try on).
+local function onLinkClick(frame, link, text, button)
+  local url = link:match("^addon:Charter:url:(.+)$")
+  if url then
+    C:CopyName(url)
+    return
   end
+  local name = link:match("^addon:Charter:(.+)$")
+  if name then
+    if button == "RightButton" then
+      C:ShowNameMenu(frame, C:FindByName(name), name)
+    else
+      local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+      if send then send(name) end
+    end
+    return
+  end
+  if SetItemRef then pcall(SetItemRef, link, text, button, frame) end
+end
+
+-- hovering a game link shows its tooltip
+local TOOLTIP_LINKS = { item = true, spell = true, enchant = true, quest = true, achievement = true,
+  talent = true, currency = true, instancelock = true, unit = false }
+local function onLinkEnter(frame, link)
+  local kind = link:match("^(%a+):")
+  if not kind or not TOOLTIP_LINKS[kind] then return end
+  GameTooltip:SetOwner(frame, "ANCHOR_CURSOR")
+  if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then GameTooltip:Show() else GameTooltip:Hide() end
 end
 
 function C:AddChatSink(frame)
   table.insert(C.chatSinks, frame)
-  frame:SetScript("OnHyperlinkClick", onNameClick)
+  frame:SetScript("OnHyperlinkClick", onLinkClick)
+  frame:SetScript("OnHyperlinkEnter", onLinkEnter)
+  frame:SetScript("OnHyperlinkLeave", function() GameTooltip:Hide() end)
   for _, m in ipairs(C.chatLog) do
     if m.channel == "GUILD" or C:IAmOfficer() then pcall(frame.AddMessage, frame, C.ChatFormat(m)) end
   end

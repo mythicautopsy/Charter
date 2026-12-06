@@ -153,7 +153,14 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.5 (not released yet)
+### 0.3.6 (not released yet)
+- Chat links: OnHyperlinkClick now passes non-Charter links to SetItemRef
+  (item card, shift/ctrl-click); OnHyperlinkEnter shows GameTooltip for
+  item/spell/enchant/quest/achievement/talent/currency links. C.LinkifyURLs
+  turns http(s)://, www. and discord.gg/ words (no "|" in them) into
+  addon:Charter:url: links that open CopyName.
+
+### 0.3.5 (released 6 Dec 2026, full release)
 - 6 Dec: the CurseForge app auto-installed the 0.3.4 full release over the
   dev copy at 15:33; later single-file syncs left old Professions.lua in
   place, so the recipe panel saw old-format data (rare only, p.rare). After

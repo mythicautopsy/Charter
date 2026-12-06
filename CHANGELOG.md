@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.6
+
+- Links in Charter's chat work like the game's: click an item, recipe, quest or spell link to open it, shift-click to put it in your chat box, ctrl-click to try gear on. Hover a link to see its tooltip.
+- Web addresses in Charter's chat (https://..., www..., discord.gg/...) are highlighted; click one to get it ready to copy, since WoW can't open websites.
+
 ## 0.3.5
 
 - Professions tab: quality filters next to the search box (Common, Uncommon, Rare, Epic and Enchants). Click one to show or hide crafts of that quality; Charter remembers your choice. Rare and Epic are on to start.

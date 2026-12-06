@@ -220,7 +220,7 @@ function C:CopyName(name)
       if key == "C" and (IsControlKeyDown() or IsMetaKeyDown()) then
         C_Timer.After(0.1, function()
           copyBox:Hide()
-          C:Print("Copied " .. C.DisplayName(copyBox.name) .. ".")
+          C:Print("Copied " .. (copyBox.name:find("[/.]") and copyBox.name or C.DisplayName(copyBox.name)) .. ".")
         end)
       end
     end)

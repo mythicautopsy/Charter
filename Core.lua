@@ -1,7 +1,7 @@
 -- Charter: core setup, saved data, events and slash commands.
 local ADDON, C = ...
 
-C.VERSION = "0.3.5"
+C.VERSION = "0.3.6"
 C.PREFIX = "Charter"
 C.LOG_CAP = 1500
 
