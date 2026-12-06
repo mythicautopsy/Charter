@@ -533,17 +533,42 @@ local function gameWindowOpen()
   return _G.GuildFrame and _G.GuildFrame:IsVisible() and true or false
 end
 
+-- In combat the game's window system can't be used by addons, so the window
+-- is hidden directly and the window system is tidied up after combat.
+local needPanelTidy = false
+local function hideFrame(f)
+  if InCombatLockdown() then
+    -- a protected frame can't be hidden in combat at all; leave it then
+    if f:IsProtected() then
+      C:Debug("Guild key: the game's window can't be closed in combat.")
+      return false
+    end
+    f:Hide()
+    needPanelTidy = true
+  else
+    pcall(HideUIPanel, f)
+    -- if the window system didn't close it, hide it directly
+    if f:IsShown() then f:Hide() end
+  end
+  return true
+end
+
 local function closeGameGuildWindow()
   local cf = _G.CommunitiesFrame
-  if cf and cf:IsShown() then
-    pcall(HideUIPanel, cf)
-    -- if the panel system didn't close it, hide it directly
-    if cf:IsShown() then cf:Hide() end
-  end
+  if cf and cf:IsShown() then hideFrame(cf) end
   if _G.GuildFrame and _G.GuildFrame:IsVisible() and _G.FriendsFrame and _G.FriendsFrame:IsShown() then
-    pcall(HideUIPanel, _G.FriendsFrame)
+    hideFrame(_G.FriendsFrame)
   end
 end
+
+C:On("PLAYER_REGEN_ENABLED", function()
+  if not needPanelTidy then return end
+  needPanelTidy = false
+  -- let the window system know the hidden windows are closed
+  for _, f in ipairs({ _G.CommunitiesFrame, _G.FriendsFrame }) do
+    if f and not f:IsShown() then pcall(HideUIPanel, f) end
+  end
+end)
 
 -- True when the game's window is showing the guild (not another community).
 -- When it can't tell, it assumes the guild.
@@ -562,7 +587,7 @@ local function replacing()
   -- "use the game's window" only lasts while that window is open; clear it
   -- if the window closed without us noticing
   if C.allowGameGuild and not gameWindowOpen() then C.allowGameGuild = false end
-  return C.db and C.db.settings.replaceGuild and not C.allowGameGuild and not InCombatLockdown()
+  return C.db and C.db.settings.replaceGuild and not C.allowGameGuild
 end
 
 -- Close the game's window now, next frame and a little later, because the
@@ -589,7 +614,6 @@ local function takeOver(source, guildOnly)
     local why = {}
     if not (C.db and C.db.settings.replaceGuild) then why[#why + 1] = "setting off" end
     if C.allowGameGuild then why[#why + 1] = "game window asked for" end
-    if InCombatLockdown() then why[#why + 1] = "in combat" end
     C:Debug("Guild key (" .. source .. "): not replacing (" .. (#why > 0 and table.concat(why, ", ") or "unknown") .. ").")
     return
   end

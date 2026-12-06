@@ -153,7 +153,15 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.3 (not released yet)
+### 0.3.4 (not released yet)
+- Guild-key takeover works in combat: replacing() no longer checks combat;
+  hideFrame() hides the game window directly in combat (HideUIPanel goes
+  through the secure panel system and can be blocked) unless the frame is
+  protected, and on PLAYER_REGEN_ENABLED calls HideUIPanel on the hidden
+  windows so the panel layout matches again.
+
+### 0.3.3 (released 6 Dec 2026 as a full release, tag 0.3.3; an earlier
+0.3.3-beta tag on 3 Dec released the professions part only)
 - Profession Master import (Professions.lua): reads PM_Data at login (3 s
   after READY) and on /charter scan into g.pmProf[guid] = {profs, updated},
   g.pmScanned. Node = the PM_Data entry holding our own roster name; the
