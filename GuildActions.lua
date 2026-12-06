@@ -137,7 +137,9 @@ C:On("PLAYER_REGEN_DISABLED", function()
 end)
 C:On("PLAYER_REGEN_ENABLED", function()
   for _, b in ipairs(overlays) do
-    b:SetAttribute("macrotext", (b.target and b.target ~= "") and (SLASH[b.kind] .. b.target) or nil)
+    if SLASH[b.kind] then
+      b:SetAttribute("macrotext", (b.target and b.target ~= "") and (SLASH[b.kind] .. b.target) or nil)
+    end
     syncOverlay(b)
   end
 end)
@@ -236,11 +238,116 @@ function C:CopyName(name)
 end
 
 -- Guild invites --------------------------------------------------------------------------
--- Forever only lets the game's own interface invite to the guild: even a
--- secure macro button is refused ("A macro script has been blocked from an
--- action only available to the Blizzard UI"), and a box Charter opened would
--- be refused too. So Charter opens the game's guild window, where you use its
--- own invite button. Given a name, Charter also shows it ready to copy.
+-- Forever only lets the game's own interface invite to the guild: a secure
+-- macro is refused ("A macro script has been blocked from an action only
+-- available to the Blizzard UI"), and a box Charter opened itself would be
+-- refused too. What does work is clicking the game's own buttons through a
+-- secure button: Charter's Invite clicks the guild window's own "Invite
+-- Member" button (the game's invite box opens straight away), or, before the
+-- guild window has been opened this session, the game's guild button.
+local function gameInviteButton()
+  local cf = _G.CommunitiesFrame
+  return cf and cf.InviteButton
+end
+
+local function guildSelected()
+  local cf = _G.CommunitiesFrame
+  if not cf or not cf.GetSelectedClubId or not C_Club or not C_Club.GetGuildClubId then return false end
+  local ok, selected = pcall(cf.GetSelectedClubId, cf)
+  local ok2, guildId = pcall(C_Club.GetGuildClubId)
+  if not ok or not ok2 or selected == nil or guildId == nil then return false end
+  if C.IsSecret(selected) or C.IsSecret(guildId) then return false end
+  return selected == guildId
+end
+
+-- The game's invite box, if it's open.
+local function invitePopup()
+  for i = 1, 4 do
+    local d = _G["StaticPopup" .. i]
+    if d and d:IsShown() and d.which == "ADD_GUILDMEMBER" then return d end
+  end
+end
+
+-- Put a name in the game's invite box (you still press its Accept).
+local function fillInvitePopup(name, tries)
+  if not name or name == "" then return end
+  local d = invitePopup()
+  if d then
+    local box = (d.GetEditBox and d:GetEditBox()) or d.editBox or d.EditBox
+    if box and box:GetText() == "" then box:SetText(name); box:HighlightText() end
+  elseif (tries or 0) < 5 then
+    C_Timer.After(0.1, function() fillInvitePopup(name, (tries or 0) + 1) end)
+  end
+end
+
+-- What Charter's Invite does right now: "popup" (click the game's Invite
+-- Member button), "window" (click the game's guild button) or nil.
+local function inviteMode()
+  if gameInviteButton() and guildSelected() then return "popup" end
+  if _G.GuildMicroButton then return "window" end
+  return nil
+end
+
+-- Make `placeholder` (a Charter button) invite. getName, if given, returns
+-- the name to put in the game's invite box.
+function C:InviteOverlay(placeholder, getName)
+  local b = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+  b:RegisterForClicks("AnyUp", "AnyDown")
+  b.placeholder, b.kind, b.target = placeholder, "gameinvite", "invite"
+  b:Hide()
+  -- decide just before the click what the game button should be
+  b:SetScript("PreClick", function(self)
+    if InCombatLockdown() then return end
+    self.mode = inviteMode()
+    if self.mode == "popup" then
+      self:SetAttribute("type", "click")
+      self:SetAttribute("clickbutton", gameInviteButton())
+    elseif self.mode == "window" then
+      C.allowGameGuild, C.allowGameGuildAt = true, GetTime()
+      self:SetAttribute("type", "click")
+      self:SetAttribute("clickbutton", _G.GuildMicroButton)
+    else
+      self:SetAttribute("type", nil)
+    end
+  end)
+  b:HookScript("OnClick", function(self, _, down)
+    if down ~= GetCVarBool("ActionButtonUseKeyDown") then return end
+    local name = getName and getName() or nil
+    if self.mode == "popup" then
+      C:Debug("Invite: clicked the game's Invite Member button.")
+      if _G.CharterConfirmInvite then _G.CharterConfirmInvite:Hide() end
+      fillInvitePopup(name)
+      C_Timer.After(30, function() C:RequestRoster(true) end)
+    elseif self.mode == "window" then
+      C:Debug("Invite: opened the game's guild window with its own button.")
+      if _G.CharterFrame then _G.CharterFrame:Hide() end
+      if _G.CharterConfirmInvite then _G.CharterConfirmInvite:Hide() end
+      C:Print("Click Invite Member in the guild window. From now on Charter's Invite opens the game's invite box directly.")
+      if name and name ~= "" then C:CopyName(name) end
+    else
+      C:InviteToGuild(name)
+    end
+  end)
+  b:SetScript("OnEnter", function()
+    local f = placeholder:GetScript("OnEnter")
+    if f then f(placeholder) end
+  end)
+  b:SetScript("OnLeave", function()
+    local f = placeholder:GetScript("OnLeave")
+    if f then f(placeholder) end
+  end)
+  placeholder:HookScript("OnShow", function() syncOverlay(b) end)
+  placeholder:HookScript("OnHide", function() if not InCombatLockdown() then b:Hide() end end)
+  placeholder:HookScript("OnEnable", function() syncOverlay(b) end)
+  placeholder:HookScript("OnDisable", function() syncOverlay(b) end)
+  placeholder.secure = b
+  table.insert(overlays, b)
+  syncOverlay(b)
+  return b
+end
+
+-- Fallback (no game buttons to click, e.g. in combat): open the game's guild
+-- window and show the name ready to copy.
 function C:InviteToGuild(name)
   if InCombatLockdown() then
     self:Print("Guild actions are unavailable in combat.")
@@ -251,11 +358,46 @@ function C:InviteToGuild(name)
   self:OpenGameGuildWindow()
   if name ~= "" then
     self:CopyName(name)
-    self:Print("Use the invite button in the guild window, then paste " .. self.DisplayName(name) .. " (Cmd+V).")
+    self:Print("Use Invite Member in the guild window, then paste " .. self.DisplayName(name) .. " (Cmd+V).")
   else
-    self:Print("Use the invite button in the guild window to invite a player.")
+    self:Print("Use Invite Member in the guild window to invite a player.")
   end
   C_Timer.After(30, function() C:RequestRoster(true) end)
+end
+
+-- Right-click menu entries can't click game buttons, so "Invite to guild"
+-- asks first, and that dialog's Invite button can.
+local inviteConfirm
+function C:ConfirmInvite(name)
+  if not name or name == "" then return end
+  if InCombatLockdown() then
+    self:Print("Guild actions are unavailable in combat.")
+    return
+  end
+  if not inviteConfirm then
+    local UI, col = C.UI, C.UI.colors
+    local d = UI.Box(UIParent, col.bg, col.gold)
+    d:SetFrameStrata("DIALOG")
+    d:SetSize(340, 110)
+    d:SetPoint("CENTER", 0, 120)
+    d:EnableMouse(true)
+    d.text = UI.Text(d, 13, col.text)
+    d.text:SetPoint("TOPLEFT", 16, -18)
+    d.text:SetPoint("RIGHT", -16, 0)
+    d.text:SetWordWrap(true)
+    d.ok = UI.Button(d, "Invite", 100, 26, "primary")
+    d.ok:SetPoint("BOTTOMRIGHT", -16, 14)
+    d.cancel = UI.Button(d, "Cancel", 90, 26)
+    d.cancel:SetPoint("RIGHT", d.ok, "LEFT", -8, 0)
+    d.cancel:SetScript("OnClick", function() d:Hide() end)
+    C:InviteOverlay(d.ok, function() return d.name end)
+    _G.CharterConfirmInvite = d
+    tinsert(UISpecialFrames, "CharterConfirmInvite")
+    inviteConfirm = d
+  end
+  inviteConfirm.name = name
+  inviteConfirm.text:SetText("Invite " .. self.DisplayName(name) .. " to the guild? The game's invite box opens with the name filled in; click its Accept.")
+  inviteConfirm:Show()
 end
 
 -- Right-click menu for any name in Charter --------------------------------------------
@@ -307,7 +449,7 @@ function C:ShowNameMenu(owner, rec, name)
         if C:CanGuildAction("remove") then root:CreateButton("Remove from guild...", function() C:ConfirmGuildAction("remove", name) end) end
       end
     elseif not isMe and C:CanGuildAction("invite") then
-      root:CreateButton("Invite to guild", function() C:InviteToGuild(name) end)
+      root:CreateButton("Invite to guild...", function() C:ConfirmInvite(name) end)
     end
     if not isMe then
       root:CreateDivider()
@@ -417,6 +559,9 @@ local function isGuildView()
 end
 
 local function replacing()
+  -- "use the game's window" only lasts while that window is open; clear it
+  -- if the window closed without us noticing
+  if C.allowGameGuild and not gameWindowOpen() then C.allowGameGuild = false end
   return C.db and C.db.settings.replaceGuild and not C.allowGameGuild and not InCombatLockdown()
 end
 
@@ -476,6 +621,7 @@ end
 -- Open the game's own guild window, bypassing the replacement.
 function C:OpenGameGuildWindow()
   self.allowGameGuild = true
+  self.allowGameGuildAt = GetTime()
   if ToggleGuildFrame then
     pcall(ToggleGuildFrame)
   elseif ToggleFriendsFrame then
@@ -524,6 +670,9 @@ if ToggleGuildFrame then
   hooksecurefunc("ToggleGuildFrame", function()
     if not (C.db and C.db.settings.replaceGuild) then return end
     C:HookGuildReplace()
+    -- "use the game's window" is for the press Charter itself made; a later
+    -- press of the guild key is yours again
+    if C.allowGameGuild and GetTime() - (C.allowGameGuildAt or 0) > 1 then C.allowGameGuild = false end
     if C.allowGameGuild then return end
     C:Debug("Guild key pressed.")
     takeOver("key", false)
@@ -542,7 +691,9 @@ function C:GuildActionsReport()
   out[#out + 1] = "send chat=" .. tostring((C_ChatInfo and C_ChatInfo.SendChatMessage) ~= nil or SendChatMessage ~= nil)
   local b = self.db and self.db.lastBlocked
   out[#out + 1] = "last blocked=" .. (b and (b.event .. " " .. b.func .. " " .. self.Ago(b.at) .. (b.macro and (" via " .. b.macro) or "")) or "none")
-  out[#out + 1] = "GUILD_INVITE slash=" .. tostring(SlashCmdList and SlashCmdList.GUILD_INVITE ~= nil)
+  out[#out + 1] = "invite via: GuildMicroButton=" .. tostring(_G.GuildMicroButton ~= nil)
+    .. " InviteButton=" .. tostring(gameInviteButton() ~= nil) .. " guild selected=" .. tostring(guildSelected())
+    .. " mode=" .. tostring(inviteMode())
   out[#out + 1] = "key down=" .. tostring(GetCVarBool("ActionButtonUseKeyDown"))
   return table.concat(out, " | ")
 end

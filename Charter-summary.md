@@ -193,7 +193,19 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   so C:InviteToGuild hides Charter, opens the game's guild window
   (OpenGameGuildWindow) and, given a name, shows CopyName. Charter must not
   open the game's invite popup itself: the popup state would be tainted and
-  its Accept refused. Promote/demote/remove still use secure macro buttons, probably
+  its Accept refused.
+- Invite v3: C:InviteOverlay(placeholder, getName) - a SecureActionButton
+  (type "click", attributes chosen in PreClick out of combat): clickbutton =
+  CommunitiesFrame.InviteButton when Blizzard_Communities is loaded and the
+  guild is the selected club ("popup"), else GuildMicroButton ("window",
+  allowGameGuild set first), else the insecure InviteToGuild fallback.
+  Popup name prefill: StaticPopupN with which == "ADD_GUILDMEMBER", edit box
+  SetText (untested whether Accept still works after that). Right-click
+  menu uses C:ConfirmInvite (dialog with an InviteOverlay button). Probe
+  guild actions line: "invite via: ...".
+- allowGameGuild now also expires: cleared in replacing() when the game
+  window isn't open, and in the ToggleGuildFrame hook when it was set more
+  than 1 s ago (a later J press is the user's). Promote/demote/remove still use secure macro buttons, probably
   blocked the same way (untested).
 
 ### 0.3.2 (released 30 Nov 2026; a typo tag 0.3.20beta also uploaded an
