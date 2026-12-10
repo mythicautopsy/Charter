@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.7
+
+- Roster: new Zone column showing where each guildie is (for a main, wherever one of their characters is online), or when they were last seen if they're offline. Click the heading to sort by zone. The guild list is a little wider to fit it; stretch the window sideways for more chat space.
+- Professions tab: new Cooldowns entry under the professions, listing everyone with a key profession cooldown (Transmute, Mooncloth, Salt Shaker) and when it's ready, ready ones first. A member's recipe panel also shows their cooldown at the top. Cooldowns come from Profession Master and are read each time you log in.
+
 ## 0.3.6
 
 - Links in Charter's chat work like the game's: click an item, recipe, quest or spell link to open it, shift-click to put it in your chat box, ctrl-click to try gear on. Hover a link to see its tooltip.

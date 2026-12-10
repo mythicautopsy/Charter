@@ -278,6 +278,75 @@ local function readCharacter(node, key, skills, crafts)
   return profs, updated
 end
 
+-- Key profession cooldowns. Profession Master keeps, per character, when each
+-- cooldown spell is ready again (0 = ready). Arcanite, Legionite and the
+-- elemental transmutes share one timer, so they're one "Transmute". The one-
+-- hour Iron to Gold and Mithril to Truesilver aren't worth tracking.
+local COOLDOWNS = {
+  { key = "transmute", name = "Transmute", prof = "Alchemy",
+    spells = { 17187, 1317279, 17559, 17560, 17561, 17562, 17563, 17564, 17565, 17566 } },
+  { key = "mooncloth", name = "Mooncloth", prof = "Tailoring", spells = { 18560 } },
+  { key = "salt", name = "Salt Shaker", prof = "Leatherworking", spells = { 19566 } },
+}
+C.COOLDOWNS = COOLDOWNS
+
+-- { [guid] = { [cooldown key] = ready-at time (0 = ready) } }
+local function readCooldowns(node, suffix, byKey, self)
+  local out = {}
+  if type(node.cooldowns) ~= "table" then return out end
+  for key, spells in pairs(node.cooldowns) do
+    if type(key) == "string" and type(spells) == "table" then
+      local name = key
+      if suffix ~= "" and key:sub(-#suffix) == suffix then name = key:sub(1, #key - #suffix) end
+      local guid = byKey[self.NameKey(name)]
+      if guid then
+        for _, cd in ipairs(COOLDOWNS) do
+          local at
+          for _, id in ipairs(cd.spells) do
+            local t = spells[id]
+            if type(t) == "number" then at = math.max(at or 0, t) end
+          end
+          if at then
+            out[guid] = out[guid] or {}
+            out[guid][cd.key] = math.floor(at)
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- A character's key cooldowns: { { key, name, prof, at, ready }, ... },
+-- ready ones first, then soonest.
+function C:Cooldowns(rec)
+  local g = self:Guild()
+  local mine = g and g.pmCooldowns and rec and g.pmCooldowns[rec.guid]
+  local list = {}
+  if not mine then return list end
+  local now = self.Now()
+  for _, cd in ipairs(COOLDOWNS) do
+    local at = mine[cd.key]
+    if at then
+      list[#list + 1] = { key = cd.key, name = cd.name, prof = cd.prof, at = at, ready = at <= now }
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.ready ~= b.ready then return a.ready end
+    return a.at < b.at
+  end)
+  return list
+end
+
+-- "Ready" or how long until it is ("13h 20m", "1d 4h", "45m").
+function C.CooldownText(cd)
+  if cd.ready then return "|cff7fd18bReady|r" end
+  local left = cd.at - C.Now()
+  local d, h, m = math.floor(left / 86400), math.floor(left % 86400 / 3600), math.floor(left % 3600 / 60)
+  local text = d > 0 and (d .. "d " .. h .. "h") or h > 0 and (h .. "h " .. m .. "m") or (math.max(m, 1) .. "m")
+  return "|cffe0b252" .. text .. "|r"
+end
+
 -- Rebuild the copy of Profession Master's data. Returns members matched, or
 -- nil and a reason.
 function C:ScanProfessionMaster()
@@ -314,6 +383,7 @@ function C:ScanProfessionMaster()
   end
   g.pmProf = result
   g.pmCrafts = crafts
+  g.pmCooldowns = readCooldowns(node, suffix, byKey, self)
   g.pmScanned = self.Now()
   return matched
 end

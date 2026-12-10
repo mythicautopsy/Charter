@@ -32,6 +32,7 @@ local FILTERS = {
 }
 local DEFAULT_FILTERS = { rare = true, epic = true }
 
+local COOLDOWN_VIEW = "\1cooldowns"   -- the "Cooldowns" entry in the profession list
 local state = { prof = nil, search = "", selected = nil }
 local page
 local profButtons, rows, recipeLines, groupHeads = {}, {}, {}, {}
@@ -82,6 +83,25 @@ local function collect()
   if not g then return list, counts, hidden end
   local query = state.search:lower()
   local allowed = allowedQualities()
+  if query == "" and state.prof == COOLDOWN_VIEW then
+    -- everyone with a key cooldown: ready first, then the soonest
+    for _, rec in pairs(g.members) do
+      local cds = C:Cooldowns(rec)
+      if #cds > 0 then
+        list[#list + 1] = { rec = rec, prof = { name = "Cooldowns" }, all = {}, crafts = {}, cds = cds, cdView = true }
+      end
+    end
+    table.sort(list, function(a, b)
+      local ca, cb = a.cds[1], b.cds[1]
+      if ca.ready ~= cb.ready then return ca.ready end
+      if ca.at ~= cb.at then return ca.at < cb.at end
+      return C.NameKey(a.rec.name) < C.NameKey(b.rec.name)
+    end)
+    for _, rec in pairs(g.members) do
+      for _, p in ipairs(C:Professions(rec)) do counts[p.name] = (counts[p.name] or 0) + 1 end
+    end
+    return list, counts, hidden
+  end
   for _, rec in pairs(g.members) do
     for _, p in ipairs(C:Professions(rec)) do
       counts[p.name] = (counts[p.name] or 0) + 1
@@ -190,7 +210,10 @@ local function fillRow(r, item, searching, index, selected)
   r.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r"
     .. (searching and (MUTED .. "  " .. item.prof.name .. "|r") or ""))
   r.name:SetAlpha(rec.online and 1 or 0.65)
-  if item.matches then
+  if item.cdView then
+    local first, more = item.cds[1], #item.cds - 1
+    r.right:SetText(first.name .. "  " .. C.CooldownText(first) .. (more > 0 and (MUTED .. " +" .. more .. "|r") or ""))
+  elseif item.matches then
     -- the recipe they can make, plus how many more matched
     local more = #item.matches - 1
     r.right:SetText(craftText(item.matches[1]) .. (more > 0 and (MUTED .. " +" .. more .. "|r") or ""))
@@ -255,7 +278,15 @@ local function fillRecipes(item)
   sub[#sub + 1] = rec.online and "|cff7fd18bonline|r" or ("seen " .. C.Ago(rec.lastOnline))
   d.sub:SetText(table.concat(sub, MUTED .. " · |r"))
 
-  if #item.all == 0 then
+  -- their cooldowns: all of them in the Cooldowns view, otherwise this profession's
+  local cds = {}
+  for _, cd in ipairs(item.cds or C:Cooldowns(rec)) do
+    if item.cdView or cd.prof == p.name then cds[#cds + 1] = cd end
+  end
+  if item.cdView then
+    d.sub:SetText(GOLD .. "Cooldowns|r" .. MUTED .. " · |r" .. (rec.online and "|cff7fd18bonline|r" or ("seen " .. C.Ago(rec.lastOnline))))
+  end
+  if #item.all == 0 and #cds == 0 then
     d.hint:SetText(MUTED .. (C:PMEntry(rec) and "No recipes recorded." or "Recipes unknown: Profession Master has no data for them.") .. "|r")
     d.hint:Show()
     d.child:SetHeight(10)
@@ -273,14 +304,15 @@ local function fillRecipes(item)
   local y, li, hi = 0, 0, 0
   -- what you searched for comes first
   local groups = {}
-  if item.matches then groups[1] = { label = "Matches your search", list = item.matches } end
+  if #cds > 0 then groups[#groups + 1] = { label = #cds == 1 and "Cooldown" or "Cooldowns", cds = cds } end
+  if item.matches then groups[#groups + 1] = { label = "Matches your search", list = item.matches } end
   for _, grp in ipairs(GROUPS) do
     if byQ[grp.q] then groups[#groups + 1] = { label = grp.label, q = grp.q, list = byQ[grp.q] } end
   end
   for _, grp in ipairs(groups) do
-    local list = grp.list
+    local list = grp.list or grp.cds
     if list then
-      table.sort(list, function(a, b) return a.n < b.n end)
+      if grp.list then table.sort(list, function(a, b) return a.n < b.n end) end
       hi = hi + 1
       local h = groupHeads[hi]
       if not h then
@@ -300,8 +332,14 @@ local function fillRecipes(item)
           b = makeRecipeLine(d.child)
           recipeLines[li] = b
         end
-        b.craft = craft
-        b.text:SetText(craftText(craft))
+        if grp.cds then
+          b.craft = nil
+          b.text:SetText(craft.name .. MUTED .. " (" .. craft.prof .. ")|r   " .. C.CooldownText(craft)
+            .. (craft.ready and "" or (MUTED .. "  " .. date("%a %H:%M", craft.at) .. "|r")))
+        else
+          b.craft = craft
+          b.text:SetText(craftText(craft))
+        end
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 0, -y)
         b:SetWidth(w)
@@ -325,6 +363,28 @@ local function build(p)
   p.listHolder = CreateFrame("Frame", nil, p)
   p.listHolder:SetPoint("TOPLEFT", LIST_X, -40)
   p.listHolder:SetSize(LIST_W, 400)
+
+  -- key cooldowns (transmutes, Mooncloth, Salt Shaker), below the professions
+  p.cdButton = UI.Button(p.listHolder, "Cooldowns", LIST_W, 26, "chip")
+  p.cdButton.text:ClearAllPoints()
+  p.cdButton.text:SetPoint("LEFT", 10, 0)
+  p.cdButton.text:SetJustifyH("LEFT")
+  p.cdButton.count = UI.Text(p.cdButton, 11, col.muted)
+  p.cdButton.count:SetPoint("RIGHT", -10, 0)
+  p.cdButton:SetScript("OnClick", function()
+    state.prof = COOLDOWN_VIEW
+    state.selected = nil
+    if state.search ~= "" then page.search.edit:SetText("") end
+    C:RefreshProfessionsPage()
+    page.scroll:SetVerticalScroll(0)
+  end)
+  p.cdButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Key profession cooldowns")
+    GameTooltip:AddLine("Transmutes, Mooncloth and Salt Shaker: who has them and when they're ready. From Profession Master, updated when they open their profession window.", 0.55, 0.58, 0.63, true)
+    GameTooltip:Show()
+  end)
+  p.cdButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   p.source = UI.Text(p, 11, col.muted)
   p.source:SetPoint("BOTTOMLEFT", LIST_X, 20)
@@ -438,7 +498,7 @@ end
 function C:RefreshProfessionsPage()
   if not page then return end
   local names = self:GuildProfessionNames()
-  if not state.prof or not tContains(names, state.prof) then state.prof = names[1] end
+  if not state.prof or (state.prof ~= COOLDOWN_VIEW and not tContains(names, state.prof)) then state.prof = names[1] end
   local list, counts, hidden = collect()
   local f = filters()
   for key, b in pairs(page.filterButtons) do UI.SetActive(b, f[key] and true or false) end
@@ -452,6 +512,20 @@ function C:RefreshProfessionsPage()
     b:Show()
   end
   for i = #names + 1, #profButtons do profButtons[i]:Hide() end
+
+  -- the Cooldowns entry sits under the professions, a little apart
+  local cdPeople, cdReady = 0, 0
+  for _, rec in pairs(self:Guild() and self:Guild().members or {}) do
+    local cds = self:Cooldowns(rec)
+    if #cds > 0 then
+      cdPeople = cdPeople + 1
+      if cds[1].ready then cdReady = cdReady + 1 end
+    end
+  end
+  page.cdButton:ClearAllPoints()
+  page.cdButton:SetPoint("TOPLEFT", 0, -#names * 30 - 12)
+  page.cdButton.count:SetText(cdReady > 0 and ("|cff7fd18b" .. cdReady .. " ready|r") or cdPeople)
+  UI.SetActive(page.cdButton, state.search == "" and state.prof == COOLDOWN_VIEW)
 
   -- keep the selection if it's still listed, otherwise pick the first member
   local selectedItem
@@ -489,6 +563,8 @@ function C:RefreshProfessionsPage()
     for _, item in ipairs(list) do if item.matches then makers = makers + 1 end end
     page.summary:SetText(MUTED .. (makers > 0 and (makers .. (makers == 1 and " member can" or " members can") .. " make \"" .. state.search .. "\"")
       or (#list .. (#list == 1 and " match" or " matches"))) .. "|r")
+  elseif state.prof == COOLDOWN_VIEW then
+    page.summary:SetText(GOLD .. "Cooldowns|r" .. MUTED .. " · " .. #list .. (#list == 1 and " member" or " members") .. "|r")
   elseif state.prof then
     page.summary:SetText(GOLD .. state.prof .. "|r" .. MUTED .. " · " .. #list
       .. (#list == 1 and " member" or " members") .. extra .. "|r")
@@ -502,6 +578,8 @@ function C:RefreshProfessionsPage()
       .. (rawget(_G, "PM_Data") and ", and from Profession Master once you've logged in with it." or ", and from Profession Master if you install it."))
   elseif searching then
     page.empty:SetText("Nobody can make \"" .. state.search .. "\". Search looks at names, professions and every recipe Profession Master knows about.")
+  elseif state.prof == COOLDOWN_VIEW then
+    page.empty:SetText("No cooldowns known yet. They come from Profession Master: a guildmate's cooldowns appear once they've opened their profession window with it.")
   else
     page.empty:SetText("Nobody with " .. tostring(state.prof) .. " has crafts of the chosen quality. Turn on another filter above.")
   end

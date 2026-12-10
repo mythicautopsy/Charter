@@ -153,7 +153,20 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.6 (not released yet)
+### 0.3.7 (not released yet)
+- Roster: LIST_W 320 -> 430 with a "zone" column (x 324, w 104): zone of
+  the online character (zoneOf: rec or PlayerOnlineChar for grouped mains),
+  else last seen (muted). SORTS.zone: online by zone name, then seen.
+- PM cooldowns: PM_Data[node].cooldowns[name-realm][spellId] = ready-at
+  (0 = ready). readCooldowns -> g.pmCooldowns[guid][key], C.COOLDOWNS:
+  transmute (Arcanite/Legionite/elementals share a timer: max), mooncloth
+  18560, salt 19566 (Salt Shaker item). Iron to Gold / Mithril to
+  Truesilver (1 h on Forever) skipped. C:Cooldowns(rec), C.CooldownText.
+- Professions tab: "Cooldowns" entry (COOLDOWN_VIEW) under the profession
+  list; rows show the soonest cooldown; recipe panel shows a Cooldowns
+  group first (all in that view, else the profession's own).
+
+### 0.3.6 (released 6 Dec 2026, full release)
 - Chat links: OnHyperlinkClick now passes non-Charter links to SetItemRef
   (item card, shift/ctrl-click); OnHyperlinkEnter shows GameTooltip for
   item/spell/enchant/quest/achievement/talent/currency links. C.LinkifyURLs

@@ -4,7 +4,7 @@ local UI = C.UI
 local col = UI.colors
 
 local ROW_H = 24
-local LIST_W = 320       -- guild list column on the right
+local LIST_W = 430       -- guild list column on the right
 local CARD_W = 300       -- member card, shown beside the window
 local MOTD_H = 96        -- message of the day box above the chat
 local COLS = {
@@ -12,6 +12,7 @@ local COLS = {
   { key = "class",  label = "Class", x = 150, w = 62 },
   { key = "level",  label = "Lvl",   x = 214, w = 24 },
   { key = "rank",   label = "Rank",  x = 242, w = 78 },
+  { key = "zone",   label = "Zone",  x = 324, w = 104 },
 }
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 
@@ -81,6 +82,17 @@ SORTS.class = function(a, b)
   if ca ~= cb then return ca < cb end
   if a.level ~= b.level then return (a.level or 0) > (b.level or 0) end
   return byName(a, b)
+end
+-- zone: online characters by zone name, then everyone else by last seen
+local function zoneOf(rec)
+  local char = rec.online and rec or (state.group and C:PlayerOnlineChar(rec)) or nil
+  return char and char.zone ~= "" and char.zone or nil
+end
+SORTS.zone = function(a, b)
+  local za, zb = zoneOf(a), zoneOf(b)
+  if (za ~= nil) ~= (zb ~= nil) then return za ~= nil end
+  if za and za ~= zb then return za < zb end
+  return SORTS.seen(a, b)
 end
 SORTS.alts = function(a, b)
   local na, nb = #C:AltsOf(a), #C:AltsOf(b)
@@ -155,6 +167,8 @@ local function makeRow(parent, i)
   for c, def in ipairs(COLS) do
     local fs = UI.Text(r, 12, c == 1 and col.text or col.soft)
     fs:SetWidth(def.w - (c == 1 and 14 or 0))
+    fs:SetWordWrap(false)
+    fs:SetJustifyH("LEFT")
     r.cells[def.key] = fs
   end
   -- the Alts cell doubles as an expand/collapse button
@@ -272,6 +286,22 @@ local function fillRow(r, item)
   local dim = online and 1 or 0.55
   r.cells.class:SetText(C.ClassName(rec.class))
   r.cells.class:SetTextColor(cr * dim, cg * dim, cb * dim)
+  -- where they are: the zone when online (for a main, wherever an alt is
+  -- online), otherwise when they were last seen
+  local zone
+  if item.alt then
+    zone = rec.online and rec.zone or nil
+  else
+    zone = zoneOf(rec)
+  end
+  if zone and not C.IsSecret(zone) and zone ~= "" then
+    r.cells.zone:SetText(zone)
+    r.cells.zone:SetTextColor(col.soft[1], col.soft[2], col.soft[3])
+  else
+    local last = item.alt and rec.lastOnline or C:PlayerLastOnline(rec)
+    r.cells.zone:SetText((last and last > 0) and C.Ago(last) or "")
+    r.cells.zone:SetTextColor(col.muted[1], col.muted[2], col.muted[3])
+  end
   local canExpand = #alts > 0 and state.group and state.search == ""
   r.expand:SetShown(canExpand)
   if canExpand then
