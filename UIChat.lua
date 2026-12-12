@@ -95,6 +95,34 @@ function C:AddChatSink(frame)
   end
 end
 
+-- Shift-clicking an item, recipe or spell puts its link into the game's own
+-- chat box only. While one of Charter's chat boxes is being typed in, put
+-- the link there instead.
+C.chatInputs = {}
+local lastInsert, lastLink = 0, nil
+local function insertIntoCharter(link)
+  if type(link) ~= "string" or link == "" then return end
+  -- the game can call this twice for one click (old and new name)
+  if link == lastLink and GetTime() - lastInsert < 0.2 then return end
+  for _, e in ipairs(C.chatInputs) do
+    -- typing in it, or was a moment ago (the click may have taken the cursor)
+    if e:IsVisible() and (e:HasFocus() or GetTime() - (e.charterLostFocus or 0) < 0.5) then
+      e:SetFocus()
+      e:Insert(link)
+      lastInsert, lastLink = GetTime(), link
+      return true
+    end
+  end
+end
+if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", insertIntoCharter) end
+if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", insertIntoCharter) end
+
+local function watchInput(e)
+  table.insert(C.chatInputs, e)
+  e:HookScript("OnEditFocusLost", function(self) self.charterLostFocus = GetTime() end)
+  e:HookScript("OnEditFocusGained", function(self) self.charterLostFocus = nil end)
+end
+
 -- A small chat panel (messages, channel switch, input) for other pages.
 function C:BuildChatPanel(parent)
   local box = UI.Box(parent, col.well)
@@ -125,6 +153,7 @@ function C:BuildChatPanel(parent)
   box.input:SetPoint("RIGHT", box, "RIGHT", -6, 0)
   box.input.placeholder:SetText("Message the guild and press Enter")
   box.input.edit:SetMaxLetters(255)
+  watchInput(box.input.edit)
   box.input.edit:SetScript("OnEnterPressed", function(self)
     C:SendGuildChat(self:GetText())
     self:SetText("")
@@ -213,6 +242,7 @@ local function build(p)
   input:SetPoint("RIGHT", p, "RIGHT", -112, 0)
   input.placeholder:SetText("Type a message and press Enter")
   input.edit:SetMaxLetters(255)
+  watchInput(input.edit)
   input.edit:SetScript("OnEnterPressed", function(self)
     C:SendGuildChat(self:GetText())
     self:SetText("")

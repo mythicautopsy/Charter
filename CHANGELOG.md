@@ -2,6 +2,7 @@
 
 ## 0.3.8
 
+- You can link items in Charter's chat: while typing there, shift-click an item (bags, character window, Professions tab and so on) to put its link in your message.
 - Fixed: resizing the window by its bottom-right corner made it jump, especially on high-resolution (4K) screens. The top-left corner now stays put while you drag, and the window only redraws its lists once you let go.
 
 ## 0.3.7
