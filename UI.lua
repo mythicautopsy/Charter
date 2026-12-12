@@ -336,14 +336,31 @@ function C:BuildWindow()
   grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
   grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-  grip:SetScript("OnMouseDown", function() win:StartSizing("BOTTOMRIGHT") end)
-  grip:SetScript("OnMouseUp", function()
+  -- pin the top-left corner first: anchored at its centre the window would
+  -- grow both ways, the corner would outrun the mouse and the size would
+  -- jump back and forth (worst on high-resolution screens)
+  local function stopSizing()
+    if not win.sizing then return end
+    win.sizing = false
     win:StopMovingOrSizing()
     savePosition()
     C:RefreshWindow()
+  end
+  grip:SetScript("OnMouseDown", function()
+    local left, top = win:GetLeft(), win:GetTop()
+    if left and top then
+      win:ClearAllPoints()
+      win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    end
+    win.sizing = true
+    win:StartSizing("BOTTOMRIGHT")
   end)
+  grip:SetScript("OnMouseUp", stopSizing)
+  win:HookScript("OnHide", stopSizing)
   win:SetScript("OnSizeChanged", function()
-    if win.sizeRefresh then return end
+    -- while dragging, the layout stretches by itself; the full refresh
+    -- (lists, rows, overlays) runs once you let go
+    if win.sizing or win.sizeRefresh then return end
     win.sizeRefresh = true
     C_Timer.After(0.05, function()
       win.sizeRefresh = false

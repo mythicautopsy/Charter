@@ -153,7 +153,14 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.7 (not released yet)
+### 0.3.8 (not released yet)
+- Resize jitter (reported on a 2160p screen): the window was anchored at
+  CENTER, so StartSizing("BOTTOMRIGHT") grew it both ways and the corner
+  outran the cursor. The grip now re-anchors TOPLEFT (GetLeft/GetTop vs
+  UIParent BOTTOMLEFT) before StartSizing; win.sizing skips the 0.05 s
+  RefreshWindow during the drag and refreshes once on mouse up (or hide).
+
+### 0.3.7 (released 10 Dec 2026, full release)
 - Roster: LIST_W 320 -> 430 with a "zone" column (x 324, w 104): zone of
   the online character (zoneOf: rec or PlayerOnlineChar for grouped mains),
   else last seen (muted). SORTS.zone: online by zone name, then seen.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8
+
+- Fixed: resizing the window by its bottom-right corner made it jump, especially on high-resolution (4K) screens. The top-left corner now stays put while you drag, and the window only redraws its lists once you let go.
+
 ## 0.3.7
 
 - Roster: new Zone column showing where each guildie is (for a main, wherever one of their characters is online), or when they were last seen if they're offline. Click the heading to sort by zone. The guild list is a little wider to fit it; stretch the window sideways for more chat space.
