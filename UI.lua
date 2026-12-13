@@ -309,7 +309,10 @@ function C:BuildWindow()
   else
     win:SetPoint("CENTER")
   end
-  win:SetFrameStrata("HIGH")
+  -- MEDIUM like the game's own windows (bags, character, spellbook), so they
+  -- can sit on top of Charter; clicking Charter brings it back to the front
+  win:SetFrameStrata("MEDIUM")
+  win:SetToplevel(true)
   win:SetClampedToScreen(true)
   win:SetMovable(true)
   win:SetResizable(true)

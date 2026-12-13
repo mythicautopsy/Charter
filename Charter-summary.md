@@ -159,6 +159,9 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   outran the cursor. The grip now re-anchors TOPLEFT (GetLeft/GetTop vs
   UIParent BOTTOMLEFT) before StartSizing; win.sizing skips the 0.05 s
   RefreshWindow during the drag and refreshes once on mouse up (or hide).
+- Window strata HIGH -> MEDIUM (user asked) with SetToplevel(true); the
+  card and the secure overlays follow it (overlays copy the placeholder's
+  strata), dialogs stay DIALOG.
 - Item links into Charter's chat input: hooksecurefunc on ChatEdit_InsertLink
   and ChatFrameUtil.InsertLink inserts into a C.chatInputs box that has focus
   (or lost it < 0.5 s ago); same link within 0.2 s ignored (double hook).
