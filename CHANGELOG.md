@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.9
+
+- Member cards have a Whisper button. If the member is offline but one of their alts is online, it whispers the alt.
+
 ## 0.3.8
 
 - Charter's window now sits at the same level as the game's own windows (bags, character window and so on), so those can open on top of it; click Charter to bring it to the front.

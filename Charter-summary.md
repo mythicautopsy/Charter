@@ -153,7 +153,13 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.8 (not released yet)
+### 0.3.9 (not released yet)
+- Card: btnWhisper (primary) at the start of the player row, shown for
+  anyone not on your account; btnMain takes that spot on your own
+  characters; Edit profile / My note shift right. Whisper goes to the
+  online alt (PlayerOnlineChar) when the member is offline.
+
+### 0.3.8 (released)
 - Resize jitter (reported on a 2160p screen): the window was anchored at
   CENTER, so StartSizing("BOTTOMRIGHT") grew it both ways and the corner
   outran the cursor. The grip now re-anchors TOPLEFT (GetLeft/GetTop vs

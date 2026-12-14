@@ -465,12 +465,15 @@ local function buildCard(parent)
   c.scroll, c.scrollChild = scroll, child
 
   -- buttons: player row and officer row
-  c.btnProfile = UI.Button(c, "Edit profile", 96, 26, "primary")
-  c.btnProfile:SetPoint("BOTTOMLEFT", 16, 80)
+  -- Whisper (someone else) or Make my main (your own character) come first
+  c.btnWhisper = UI.Button(c, "Whisper", 92, 26, "primary")
+  c.btnWhisper:SetPoint("BOTTOMLEFT", 16, 80)
   c.btnMain = UI.Button(c, "Make my main", 92, 26)
-  c.btnMain:SetPoint("LEFT", c.btnProfile, "RIGHT", 6, 0)
+  c.btnMain:SetPoint("BOTTOMLEFT", 16, 80)
+  c.btnProfile = UI.Button(c, "Edit profile", 96, 26)
+  c.btnProfile:SetPoint("BOTTOMLEFT", 16 + 92 + 6, 80)
   c.btnNote = UI.Button(c, "My note", 62, 26)
-  c.btnNote:SetPoint("LEFT", c.btnMain, "RIGHT", 6, 0)
+  c.btnNote:SetPoint("LEFT", c.btnProfile, "RIGHT", 6, 0)
 
   c.btnSetMain = UI.Button(c, "Set main", 86, 26)
   c.btnSetMain:SetPoint("BOTTOMLEFT", 16, 46)
@@ -622,6 +625,20 @@ local function fillCard(rec)
 
   c.btnProfile:SetEnabled(C:CanEdit(me, owner, "discord") and true or false)
   c.btnMain:SetShown(C:IsMine(rec))
+  -- whisper them; if they're offline but an alt is online, whisper the alt
+  local mine = C:IsMine(rec)
+  c.btnWhisper:SetShown(not mine)
+  local target = rec
+  if not rec.online then
+    local online = C:PlayerOnlineChar(rec)
+    if online then target = online end
+  end
+  c.btnWhisper.tip = (target ~= rec) and ("Whisper " .. C.DisplayName(target.name) .. ", their character that's online now.")
+    or (rec.online and ("Whisper " .. C.DisplayName(rec.name) .. ".") or ("Whisper " .. C.DisplayName(rec.name) .. ". They're offline, so the game will say they can't be reached."))
+  c.btnWhisper:SetScript("OnClick", function()
+    local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+    if send then send(target.name) end
+  end)
   c.btnSetMain:SetShown(officer)
   c.btnNotes:SetShown(officer)
   local sug = officer and not main and C:SuggestMain(rec)
