@@ -2,6 +2,7 @@
 
 ## 0.3.9
 
+- Charter no longer prints "The game blocked Charter from using ..." in chat; it only shows with /charter debug on (and /charter probe still records the last one).
 - Member cards have a Whisper button. If the member is offline but one of their alts is online, it whispers the alt.
 
 ## 0.3.8

@@ -158,6 +158,10 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   anyone not on your account; btnMain takes that spot on your own
   characters; Edit profile / My note shift right. Whisper goes to the
   online alt (PlayerOnlineChar) when the member is offline.
+- Blocked-action notice is debug-only now (user asked to hide it). Open:
+  ADDON_ACTION_BLOCKED UNKNOWN() x3 in combat when a guildie logs off -
+  suspected taint via the Communities member-list hooks (GuildHooks.lua);
+  waiting for a taint.log (/console taintLog 1) to confirm.
 
 ### 0.3.8 (released)
 - Resize jitter (reported on a 2160p screen): the window was anchored at

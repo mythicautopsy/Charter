@@ -126,7 +126,9 @@ local function onBlocked(event, addon, func)
   if addon ~= "Charter" then return end
   local what = tostring(func or "?")
   C.db.lastBlocked = { event = event, func = what, at = C.Now(), macro = C.lastMacro }
-  C:Print("The game blocked Charter from using " .. what .. (C.lastMacro and (" (while running: " .. C.lastMacro .. ")") or "") .. ". Please tell the addon author.")
+  -- only with /charter debug on; /charter probe always shows the last one
+  C:Debug("The game blocked Charter from using " .. what .. (C.lastMacro and (" (while running: " .. C.lastMacro .. ")") or "")
+    .. (InCombatLockdown() and " in combat" or "") .. ".")
 end
 C:On("ADDON_ACTION_BLOCKED", function(...) onBlocked("blocked", select(2, ...)) end)
 C:On("ADDON_ACTION_FORBIDDEN", function(...) onBlocked("forbidden", select(2, ...)) end)
