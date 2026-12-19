@@ -153,7 +153,13 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
 
 ## Changes
-### 0.3.9 (not released yet)
+### 0.3.10 (not released yet)
+- Roster: state.online -> state.offline ("Show offline" chip); charPasses
+  requires online unless offline or inactive is on. Profession cycler
+  removed (state.prof gone); headers at -64, rows at -84.
+- Overview: "The last 7 days" (officer log counts) removed.
+
+### 0.3.9 (released)
 - Card: btnWhisper (primary) at the start of the player row, shown for
   anyone not on your account; btnMain takes that spot on your own
   characters; Edit profile / My note shift right. Whisper goes to the

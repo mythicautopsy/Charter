@@ -1,5 +1,5 @@
 -- Charter: overview - the guild at a glance: headline numbers, members by
--- rank, classes and levels, guild information, and (officers) the last week.
+-- rank, classes and levels, and the guild information.
 local _, C = ...
 local UI = C.UI
 local col = UI.colors
@@ -91,7 +91,7 @@ local function build(p)
   p.levelsHead = heading(p, "LEVELS", 290, -360)
   p.levels = barList(p, 290, -380, 250)
 
-  -- column 3: guild information, actions, the last week
+  -- column 3: guild information and the game window button
   local x = 566
   heading(p, "GUILD INFORMATION", x, -74)
   p.info = UI.Box(p, col.well, col.well)
@@ -109,13 +109,6 @@ local function build(p)
       { label = "Shown in the guild window (500 characters)", value = C:GetGuildInfoText(), max = 500 },
     }, function(v) C:SetGuildInfoText(v[1]) end, "WoW Forever may block addons from changing this. If it doesn't change, edit it in the game's guild window.")
   end)
-
-  p.weekHead = heading(p, "THE LAST 7 DAYS", x, -330)
-  p.week = UI.Text(p, 12, col.soft)
-  p.week:SetPoint("TOPLEFT", x, -348)
-  p.week:SetWidth(312)
-  p.week:SetJustifyV("TOP")
-  p.week:SetSpacing(4)
 
   local game = UI.Button(p, "Open the game's guild window", 220, 26)
   game:SetPoint("BOTTOMLEFT", x, 16)
@@ -201,30 +194,6 @@ function C:RefreshOverview()
   page.levelsHead:SetPoint("TOPLEFT", 290, top)
   page.levels.y = top - 20
   page.levels:Set(levels)
-
-  -- the last week, from the change log (officers only)
-  local officer = self:IAmOfficer()
-  page.weekHead:SetShown(officer)
-  page.week:SetShown(officer)
-  if officer then
-    local counts = {}
-    for i = #g.log, 1, -1 do
-      local e = g.log[i]
-      if (e.t or 0) < weekAgo then break end
-      counts[e.kind] = (counts[e.kind] or 0) + 1
-    end
-    local function line(label, k1, k2)
-      return label .. "  " .. MUTED .. ((counts[k1] or 0) + (k2 and counts[k2] or 0)) .. "|r"
-    end
-    page.week:SetText(table.concat({
-      line("Joined", "join", "rejoin"),
-      line("Left or removed", "leave"),
-      line("Promoted", "promote"),
-      line("Demoted", "demote"),
-      line("Reached level " .. maxLevel, "level"),
-      line("Came back after a break", "return"),
-    }, "\n"))
-  end
 end
 
 C:RegisterPage("overview", build, function() C:RefreshOverview() end)

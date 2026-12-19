@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.10
+
+- Roster shows online members only by default. The Online filter is replaced by "Show offline" to list everyone (Inactive still shows offline players on its own).
+- Roster: the "Profession: all" filter is gone (the Professions tab covers it), so the list has a little more room.
+- Overview: "The last 7 days" section is gone.
+
 ## 0.3.9
 
 - Charter no longer prints "The game blocked Charter from using ..." in chat; it only shows with /charter debug on (and /charter probe still records the last one).

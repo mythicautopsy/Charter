@@ -17,7 +17,7 @@ local COLS = {
 local GOLD, MUTED = "|cffe0b252", "|cff8d93a0"
 
 local state = {
-  search = "", online = false, lfg = false, group = true, inactive = false, unlinked = false,
+  search = "", offline = false, lfg = false, group = true, inactive = false, unlinked = false,
   notes = false, prof = nil, sort = "seen", desc = false, offset = 0, selected = nil, expanded = {},
 }
 local page, rows, items = nil, {}, {}
@@ -43,11 +43,11 @@ local function matches(rec, q)
   return false
 end
 
--- Character-level filters (online, LFG, profession).
+-- Character-level filters. Only online members show unless "Show offline"
+-- is on (or Inactive, which is about offline players anyway).
 local function charPasses(rec)
-  if state.online and not rec.online then return false end
+  if not (state.offline or state.inactive) and not rec.online then return false end
   if state.lfg and not C:LFGStatus(rec) then return false end
-  if state.prof and not C:HasProfession(rec, state.prof) then return false end
   return true
 end
 
@@ -762,7 +762,7 @@ local function build(p)
 
   p.chips = {}
   local defs = {
-    { "online",   "Online",   70, "Only members online now." },
+    { "offline",  "Show offline", 96, "Also list members who are offline. Without it, only members online now are shown." },
     { "lfg",      "In LFG",   70, "Members listed in the Looking For Group tool." },
     { "inactive", "Inactive", 76, "Players with no character online for longer than the inactive threshold in Settings." },
     { "unlinked", "Unlinked", 86, "Officers: members with no main or alts set. A ? after a name means their public note suggests a main." },
@@ -775,33 +775,12 @@ local function build(p)
     prev = b
   end
 
-  local prof = UI.Button(list, "Profession: all", LIST_W, 24)
-  prof:SetPoint("TOPLEFT", 0, -62)
-  prof:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  prof.tip = "Click to cycle through the professions in your guild. Right-click to clear."
-  prof:SetScript("OnClick", function(_, button)
-    local names = C:GuildProfessionNames()
-    if button == "RightButton" or #names == 0 then
-      state.prof = nil
-    else
-      local idx = 0
-      for i, n in ipairs(names) do if n == state.prof then idx = i end end
-      state.prof = names[idx + 1]
-    end
-    prof.text:SetText("Profession: " .. (state.prof or "all"))
-    UI.SetActive(prof, state.prof ~= nil)
-    state.offset = 0
-    C:RefreshRoster()
-  end)
-  prof.style = "chip"
-  prof:Paint()
-
   -- column headers: click to sort, again to reverse, right-click for online first
   p.headers = {}
   for _, def in ipairs(COLS) do
     local h = CreateFrame("Button", nil, list)
     h:SetSize(def.w, 18)
-    h:SetPoint("TOPLEFT", def.x, -94)
+    h:SetPoint("TOPLEFT", def.x, -64)
     h.text = UI.Text(h, 11, col.muted)
     h.text:SetPoint("LEFT")
     h.text:SetText(def.label:upper())
@@ -827,7 +806,7 @@ local function build(p)
   end
 
   local area = CreateFrame("Frame", nil, list)
-  area:SetPoint("TOPLEFT", 0, -114)
+  area:SetPoint("TOPLEFT", 0, -84)
   area:SetPoint("BOTTOMRIGHT", 0, 22)
   area:EnableMouseWheel(true)
   area:SetScript("OnMouseWheel", function(_, delta)
