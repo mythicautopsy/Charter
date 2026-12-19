@@ -4,7 +4,7 @@
 
 - Roster shows online members only by default. The Online filter is replaced by "Show offline" to list everyone (Inactive still shows offline players on its own).
 - Roster: the "Profession: all" filter is gone (the Professions tab covers it), so the list has a little more room.
-- Overview: "The last 7 days" section is gone.
+- Overview: "The last 7 days" section is gone. In its place, Professions: how many members have each crafting profession and how many are online now, with any profession nobody has flagged as "none yet". Click a profession to open it on the Professions tab.
 
 ## 0.3.9
 

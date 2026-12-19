@@ -157,7 +157,10 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Roster: state.online -> state.offline ("Show offline" chip); charPasses
   requires online unless offline or inactive is on. Profession cycler
   removed (state.prof gone); headers at -64, rows at -84.
-- Overview: "The last 7 days" (officer log counts) removed.
+- Overview: "The last 7 days" (officer log counts) removed; replaced by a
+  PROFESSIONS barList (6 crafting professions + Jewelcrafting/Inscription
+  only if someone has them; characters, online count, "none yet" gaps;
+  rows click to C:ShowProfession). Guild info box 200 -> 150 tall.
 
 ### 0.3.9 (released)
 - Card: btnWhisper (primary) at the start of the player row, shown for

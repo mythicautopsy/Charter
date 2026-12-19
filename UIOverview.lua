@@ -39,7 +39,7 @@ local function barList(parent, x, y, w)
       r.label:SetText(it.label)
       r.count:ClearAllPoints()
       r.count:SetPoint("TOPRIGHT", self.parent, "TOPLEFT", self.x + self.w, top)
-      r.count:SetText(it.n)
+      r.count:SetText(it.countText or it.n)
       r.track:ClearAllPoints()
       r.track:SetPoint("TOPLEFT", self.x, top - 16)
       r.track:SetSize(self.w, 4)
@@ -48,11 +48,34 @@ local function barList(parent, x, y, w)
       r.bar:SetSize(math.max(1, self.w * it.n / max), 4)
       local c = it.color or col.gold
       r.bar:SetColorTexture(c[1], c[2], c[3], 0.9)
-      for _, part in pairs({ r.label, r.count, r.track, r.bar }) do part:Show() end
+      r.bar:SetShown(it.n > 0)
+      -- optional click (with a hover hint) over the whole row
+      if it.onClick then
+        if not r.btn then
+          r.btn = CreateFrame("Button", nil, self.parent)
+          r.btn:SetScript("OnEnter", function(b)
+            if not b.tip then return end
+            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(b.tip, 1, 1, 1, true)
+            GameTooltip:Show()
+          end)
+          r.btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+        r.btn:ClearAllPoints()
+        r.btn:SetPoint("TOPLEFT", self.parent, "TOPLEFT", self.x, top + 2)
+        r.btn:SetSize(self.w, 24)
+        r.btn:SetScript("OnClick", it.onClick)
+        r.btn.tip = it.tip
+        r.btn:Show()
+      elseif r.btn then
+        r.btn:Hide()
+      end
+      for _, part in pairs({ r.label, r.count, r.track }) do part:Show() end
     end
     for i = #items + 1, #self.rows do
       for _, part in pairs(self.rows[i]) do part:Hide() end
     end
+    self.count = #items
     return #items * 26
   end
   return list
@@ -96,7 +119,7 @@ local function build(p)
   heading(p, "GUILD INFORMATION", x, -74)
   p.info = UI.Box(p, col.well, col.well)
   p.info:SetPoint("TOPLEFT", x, -92)
-  p.info:SetSize(312, 200)
+  p.info:SetSize(312, 150)
   p.info.text = UI.Text(p.info, 12, col.text)
   p.info.text:SetPoint("TOPLEFT", 10, -8)
   p.info.text:SetPoint("BOTTOMRIGHT", -10, 8)
@@ -109,6 +132,13 @@ local function build(p)
       { label = "Shown in the guild window (500 characters)", value = C:GetGuildInfoText(), max = 500 },
     }, function(v) C:SetGuildInfoText(v[1]) end, "WoW Forever may block addons from changing this. If it doesn't change, edit it in the game's guild window.")
   end)
+
+  -- crafting professions: how many have each, and the gaps
+  p.profHead = heading(p, "PROFESSIONS", x, -286)
+  p.profHint = UI.Text(p, 11, col.muted)
+  p.profHint:SetPoint("TOPRIGHT", p, "TOPLEFT", x + 312, -286)
+  p.profHint:SetJustifyH("RIGHT")
+  p.profs = barList(p, x, -306, 312)
 
   local game = UI.Button(p, "Open the game's guild window", 220, 26)
   game:SetPoint("BOTTOMLEFT", x, 16)
@@ -173,6 +203,39 @@ function C:RefreshOverview()
     }
   end
   page.ranks:Set(ranks)
+
+  -- crafting professions: characters with each, and how many are online
+  local CRAFTING = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring" }
+  local OPTIONAL = { "Jewelcrafting", "Inscription" }   -- only if someone has them
+  local have, online = {}, {}
+  for _, rec in pairs(g.members) do
+    for _, p in ipairs(self:Professions(rec)) do
+      have[p.name] = (have[p.name] or 0) + 1
+      if rec.online then online[p.name] = (online[p.name] or 0) + 1 end
+    end
+  end
+  local names = {}
+  for _, n in ipairs(CRAFTING) do names[#names + 1] = n end
+  for _, n in ipairs(OPTIONAL) do if have[n] then names[#names + 1] = n end end
+  local profs, gaps = {}, 0
+  for _, name in ipairs(names) do
+    local n, on = have[name] or 0, online[name] or 0
+    if n == 0 then gaps = gaps + 1 end
+    profs[#profs + 1] = {
+      label = n > 0 and name or ("|cff8d93a0" .. name .. "|r"),
+      n = n,
+      countText = n == 0 and "|cffe06c5cnone yet|r"
+        or (n .. (on > 0 and ("  |cff7fd18b" .. on .. " online|r") or "")),
+      onClick = n > 0 and function() C:ShowProfession(name) end or nil,
+      tip = n > 0 and ("See who has " .. name .. " and what they can craft") or nil,
+    }
+  end
+  table.sort(profs, function(a, b)
+    if (a.n > 0) ~= (b.n > 0) then return a.n > 0 end
+    return a.n > b.n
+  end)
+  page.profs:Set(profs)
+  page.profHint:SetText(gaps > 0 and ("|cffe06c5c" .. gaps .. (gaps == 1 and " gap" or " gaps") .. "|r") or "|cff7fd18bAll covered|r")
 
   -- classes, most first
   local classes = {}

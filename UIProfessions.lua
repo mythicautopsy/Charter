@@ -495,6 +495,14 @@ local function profButton(i)
   return b
 end
 
+-- Open the Professions tab on one profession (from the Overview).
+function C:ShowProfession(name)
+  state.prof, state.selected = name, nil
+  if page and state.search ~= "" then page.search.edit:SetText("") end
+  state.search = ""
+  self:ShowTab("professions")
+end
+
 function C:RefreshProfessionsPage()
   if not page then return end
   local names = self:GuildProfessionNames()
