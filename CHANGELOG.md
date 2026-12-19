@@ -4,7 +4,7 @@
 
 - Roster shows online members only by default. The Online filter is replaced by "Show offline" to list everyone (Inactive still shows offline players on its own).
 - Roster: the "Profession: all" filter is gone (the Professions tab covers it), so the list has a little more room.
-- Overview: "The last 7 days" section is gone. In its place, Profession cooldowns: for Transmute, Mooncloth and Salt Shaker, how many are ready now out of how many guildmates have them. Hover a row to see who is ready and when the others will be; click it to open the Cooldowns list on the Professions tab.
+- Overview: "The last 7 days" section is gone.
 
 ## 0.3.9
 

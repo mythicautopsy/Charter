@@ -157,11 +157,9 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Roster: state.online -> state.offline ("Show offline" chip); charPasses
   requires online unless offline or inactive is on. Profession cycler
   removed (state.prof gone); headers at -64, rows at -84.
-- Overview: "The last 7 days" (officer log counts) removed; replaced by a
-  PROFESSION COOLDOWNS barList (per C.COOLDOWNS: ready of total, tooltip
-  with who is ready and when the rest are, click = C:ShowCooldowns). A
-  profession-coverage version was built first by mistake and swapped out
-  before it reached the game. Guild info box 200 -> 150 tall.
+- Overview: "The last 7 days" (officer log counts) removed; nothing in its
+  place for now (a profession-coverage and then a cooldowns section were
+  tried and dropped: the Professions tab already covers both).
 
 ### 0.3.9 (released)
 - Card: btnWhisper (primary) at the start of the player row, shown for

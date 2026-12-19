@@ -39,7 +39,7 @@ local function barList(parent, x, y, w)
       r.label:SetText(it.label)
       r.count:ClearAllPoints()
       r.count:SetPoint("TOPRIGHT", self.parent, "TOPLEFT", self.x + self.w, top)
-      r.count:SetText(it.countText or it.n)
+      r.count:SetText(it.n)
       r.track:ClearAllPoints()
       r.track:SetPoint("TOPLEFT", self.x, top - 16)
       r.track:SetSize(self.w, 4)
@@ -48,34 +48,11 @@ local function barList(parent, x, y, w)
       r.bar:SetSize(math.max(1, self.w * it.n / max), 4)
       local c = it.color or col.gold
       r.bar:SetColorTexture(c[1], c[2], c[3], 0.9)
-      r.bar:SetShown(it.n > 0)
-      -- optional click (with a hover hint) over the whole row
-      if it.onClick then
-        if not r.btn then
-          r.btn = CreateFrame("Button", nil, self.parent)
-          r.btn:SetScript("OnEnter", function(b)
-            if not b.tip then return end
-            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(b.tip, 1, 1, 1, true)
-            GameTooltip:Show()
-          end)
-          r.btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        end
-        r.btn:ClearAllPoints()
-        r.btn:SetPoint("TOPLEFT", self.parent, "TOPLEFT", self.x, top + 2)
-        r.btn:SetSize(self.w, 24)
-        r.btn:SetScript("OnClick", it.onClick)
-        r.btn.tip = it.tip
-        r.btn:Show()
-      elseif r.btn then
-        r.btn:Hide()
-      end
-      for _, part in pairs({ r.label, r.count, r.track }) do part:Show() end
+      for _, part in pairs({ r.label, r.count, r.track, r.bar }) do part:Show() end
     end
     for i = #items + 1, #self.rows do
       for _, part in pairs(self.rows[i]) do part:Hide() end
     end
-    self.count = #items
     return #items * 26
   end
   return list
@@ -119,7 +96,7 @@ local function build(p)
   heading(p, "GUILD INFORMATION", x, -74)
   p.info = UI.Box(p, col.well, col.well)
   p.info:SetPoint("TOPLEFT", x, -92)
-  p.info:SetSize(312, 150)
+  p.info:SetSize(312, 200)
   p.info.text = UI.Text(p.info, 12, col.text)
   p.info.text:SetPoint("TOPLEFT", 10, -8)
   p.info.text:SetPoint("BOTTOMRIGHT", -10, 8)
@@ -132,13 +109,6 @@ local function build(p)
       { label = "Shown in the guild window (500 characters)", value = C:GetGuildInfoText(), max = 500 },
     }, function(v) C:SetGuildInfoText(v[1]) end, "WoW Forever may block addons from changing this. If it doesn't change, edit it in the game's guild window.")
   end)
-
-  -- key profession cooldowns: how many are ready now
-  p.profHead = heading(p, "PROFESSION COOLDOWNS", x, -286)
-  p.profHint = UI.Text(p, 11, col.muted)
-  p.profHint:SetPoint("TOPRIGHT", p, "TOPLEFT", x + 312, -286)
-  p.profHint:SetJustifyH("RIGHT")
-  p.profs = barList(p, x, -306, 312)
 
   local game = UI.Button(p, "Open the game's guild window", 220, 26)
   game:SetPoint("BOTTOMLEFT", x, 16)
@@ -203,48 +173,6 @@ function C:RefreshOverview()
     }
   end
   page.ranks:Set(ranks)
-
-  -- key profession cooldowns (Transmute, Mooncloth, Salt Shaker), from
-  -- Profession Master: how many are ready now, who, and when the rest are
-  local byKey = {}
-  for _, rec in pairs(g.members) do
-    for _, cd in ipairs(self:Cooldowns(rec)) do
-      byKey[cd.key] = byKey[cd.key] or { ready = {}, waiting = {} }
-      table.insert(cd.ready and byKey[cd.key].ready or byKey[cd.key].waiting, { rec = rec, cd = cd })
-    end
-  end
-  local cds, readyTotal = {}, 0
-  for _, def in ipairs(self.COOLDOWNS or {}) do
-    local b = byKey[def.key]
-    if b then
-      local total = #b.ready + #b.waiting
-      readyTotal = readyTotal + #b.ready
-      table.sort(b.waiting, function(x, y) return x.cd.at < y.cd.at end)
-      local lines = { def.name .. " (" .. def.prof .. ")" }
-      for _, e in ipairs(b.ready) do
-        lines[#lines + 1] = "|cff7fd18bReady|r  " .. self.DisplayName(e.rec.name) .. (e.rec.online and "  |cff7fd18b(online)|r" or "")
-      end
-      for _, e in ipairs(b.waiting) do
-        lines[#lines + 1] = self.CooldownText(e.cd) .. "  " .. self.DisplayName(e.rec.name)
-      end
-      lines[#lines + 1] = "|cff8d93a0Click to open the Cooldowns list|r"
-      cds[#cds + 1] = {
-        label = def.name,
-        n = #b.ready,
-        countText = (#b.ready > 0 and ("|cff7fd18b" .. #b.ready .. " ready|r") or "|cff8d93a0none ready|r")
-          .. "|cff8d93a0 of " .. total .. "|r",
-        color = { 0.5, 0.82, 0.55 },
-        onClick = function() C:ShowCooldowns() end,
-        tip = table.concat(lines, "\n"),
-      }
-    end
-  end
-  page.profs:Set(cds)
-  if #cds == 0 then
-    page.profHint:SetText("|cff8d93a0none known yet|r")
-  else
-    page.profHint:SetText(readyTotal > 0 and ("|cff7fd18b" .. readyTotal .. " ready now|r") or "|cff8d93a0none ready|r")
-  end
 
   -- classes, most first
   local classes = {}

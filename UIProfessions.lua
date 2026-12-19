@@ -495,14 +495,6 @@ local function profButton(i)
   return b
 end
 
--- Open the Professions tab on its Cooldowns list (from the Overview).
-function C:ShowCooldowns()
-  state.prof, state.selected = COOLDOWN_VIEW, nil
-  if page and state.search ~= "" then page.search.edit:SetText("") end
-  state.search = ""
-  self:ShowTab("professions")
-end
-
 function C:RefreshProfessionsPage()
   if not page then return end
   local names = self:GuildProfessionNames()
