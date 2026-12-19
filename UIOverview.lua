@@ -133,8 +133,8 @@ local function build(p)
     }, function(v) C:SetGuildInfoText(v[1]) end, "WoW Forever may block addons from changing this. If it doesn't change, edit it in the game's guild window.")
   end)
 
-  -- crafting professions: how many have each, and the gaps
-  p.profHead = heading(p, "PROFESSIONS", x, -286)
+  -- key profession cooldowns: how many are ready now
+  p.profHead = heading(p, "PROFESSION COOLDOWNS", x, -286)
   p.profHint = UI.Text(p, 11, col.muted)
   p.profHint:SetPoint("TOPRIGHT", p, "TOPLEFT", x + 312, -286)
   p.profHint:SetJustifyH("RIGHT")
@@ -204,38 +204,47 @@ function C:RefreshOverview()
   end
   page.ranks:Set(ranks)
 
-  -- crafting professions: characters with each, and how many are online
-  local CRAFTING = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring" }
-  local OPTIONAL = { "Jewelcrafting", "Inscription" }   -- only if someone has them
-  local have, online = {}, {}
+  -- key profession cooldowns (Transmute, Mooncloth, Salt Shaker), from
+  -- Profession Master: how many are ready now, who, and when the rest are
+  local byKey = {}
   for _, rec in pairs(g.members) do
-    for _, p in ipairs(self:Professions(rec)) do
-      have[p.name] = (have[p.name] or 0) + 1
-      if rec.online then online[p.name] = (online[p.name] or 0) + 1 end
+    for _, cd in ipairs(self:Cooldowns(rec)) do
+      byKey[cd.key] = byKey[cd.key] or { ready = {}, waiting = {} }
+      table.insert(cd.ready and byKey[cd.key].ready or byKey[cd.key].waiting, { rec = rec, cd = cd })
     end
   end
-  local names = {}
-  for _, n in ipairs(CRAFTING) do names[#names + 1] = n end
-  for _, n in ipairs(OPTIONAL) do if have[n] then names[#names + 1] = n end end
-  local profs, gaps = {}, 0
-  for _, name in ipairs(names) do
-    local n, on = have[name] or 0, online[name] or 0
-    if n == 0 then gaps = gaps + 1 end
-    profs[#profs + 1] = {
-      label = n > 0 and name or ("|cff8d93a0" .. name .. "|r"),
-      n = n,
-      countText = n == 0 and "|cffe06c5cnone yet|r"
-        or (n .. (on > 0 and ("  |cff7fd18b" .. on .. " online|r") or "")),
-      onClick = n > 0 and function() C:ShowProfession(name) end or nil,
-      tip = n > 0 and ("See who has " .. name .. " and what they can craft") or nil,
-    }
+  local cds, readyTotal = {}, 0
+  for _, def in ipairs(self.COOLDOWNS or {}) do
+    local b = byKey[def.key]
+    if b then
+      local total = #b.ready + #b.waiting
+      readyTotal = readyTotal + #b.ready
+      table.sort(b.waiting, function(x, y) return x.cd.at < y.cd.at end)
+      local lines = { def.name .. " (" .. def.prof .. ")" }
+      for _, e in ipairs(b.ready) do
+        lines[#lines + 1] = "|cff7fd18bReady|r  " .. self.DisplayName(e.rec.name) .. (e.rec.online and "  |cff7fd18b(online)|r" or "")
+      end
+      for _, e in ipairs(b.waiting) do
+        lines[#lines + 1] = self.CooldownText(e.cd) .. "  " .. self.DisplayName(e.rec.name)
+      end
+      lines[#lines + 1] = "|cff8d93a0Click to open the Cooldowns list|r"
+      cds[#cds + 1] = {
+        label = def.name,
+        n = #b.ready,
+        countText = (#b.ready > 0 and ("|cff7fd18b" .. #b.ready .. " ready|r") or "|cff8d93a0none ready|r")
+          .. "|cff8d93a0 of " .. total .. "|r",
+        color = { 0.5, 0.82, 0.55 },
+        onClick = function() C:ShowCooldowns() end,
+        tip = table.concat(lines, "\n"),
+      }
+    end
   end
-  table.sort(profs, function(a, b)
-    if (a.n > 0) ~= (b.n > 0) then return a.n > 0 end
-    return a.n > b.n
-  end)
-  page.profs:Set(profs)
-  page.profHint:SetText(gaps > 0 and ("|cffe06c5c" .. gaps .. (gaps == 1 and " gap" or " gaps") .. "|r") or "|cff7fd18bAll covered|r")
+  page.profs:Set(cds)
+  if #cds == 0 then
+    page.profHint:SetText("|cff8d93a0none known yet|r")
+  else
+    page.profHint:SetText(readyTotal > 0 and ("|cff7fd18b" .. readyTotal .. " ready now|r") or "|cff8d93a0none ready|r")
+  end
 
   -- classes, most first
   local classes = {}
