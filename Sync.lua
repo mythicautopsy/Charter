@@ -29,7 +29,7 @@ C.FIELDS = FIELDS
 local BY_CODE = {}
 for name, def in pairs(FIELDS) do BY_CODE[def.code] = name end
 
-local SCOPE_CHANNEL = { pub = "GUILD", off = "OFFICER", log = "OFFICER" }
+local SCOPE_CHANNEL = { pub = "GUILD", off = "OFFICER", log = "OFFICER", chat = "GUILD", ochat = "OFFICER" }
 local F, R = C.SEP_FIELD, C.SEP_REC
 local LOG_SYNC_DAYS = 30
 local LOG_SYNC_MAX = 150
@@ -43,6 +43,7 @@ local function longGuid(g)
   if g:find("^Player%-") then return g end
   return "Player-" .. g
 end
+C.ShortGuid, C.LongGuid = shortGuid, longGuid
 
 -- Merge -------------------------------------------------------------------------
 function C:SetField(rec, field, v, t, by)
@@ -320,6 +321,12 @@ function C:OnMessage(body, channel, sender)
   if SCOPE_CHANNEL[scope] ~= channel then return end
   senderRec.charterSeen = self.Now()
   senderRec.hasCharter = senderRec.hasCharter or true
+
+  -- guild chat history (UIChat.lua)
+  if kind == "H" or kind == "Y" then
+    if scope == "chat" or scope == "ochat" then self:OnChatHistory(kind, h, parts, scope, senderRec) end
+    return
+  end
 
   if kind == "D" then
     local theirHash, q, version = h[4], h[5], h[6]

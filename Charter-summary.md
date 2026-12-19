@@ -158,6 +158,14 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   anyone not on your account; btnMain takes that spot on your own
   characters; Edit profile / My note shift right. Whisper goes to the
   online alt (PlayerOnlineChar) when the member is offline.
+- Chat history: C.chatLog is CharterDB.chat[guildKey] once READY (kept 3
+  days / 300; timestamps now GetServerTime). chatSeen[guildKey] = last
+  online (60 s ticker + PLAYER_LOGOUT). On login, if away > 2 min, send
+  "H" (scope chat / ochat) with since = max(lastSeen, now - 24 h); peers
+  wait 1-5 s, cancel if another "Y" for that requester is seen, else reply
+  "Y" with up to 60 messages (t, sender, text). Merged with dedupe (same
+  sender/channel/text within 5 s), marked away, shown under a "while you
+  were away" divider. C.ShortGuid / C.LongGuid exported from Sync.lua.
 - Blocked-action notice is debug-only now (user asked to hide it). Open:
   ADDON_ACTION_BLOCKED UNKNOWN() x3 in combat when a guildie logs off -
   suspected taint via the Communities member-list hooks (GuildHooks.lua);

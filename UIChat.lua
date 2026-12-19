@@ -3,8 +3,16 @@ local _, C = ...
 local UI = C.UI
 local col = UI.colors
 
-local HISTORY = 300
-C.chatLog = {}            -- this session's messages: { t, channel, sender, guid, text }
+local HISTORY = 300        -- messages kept
+local KEEP_DAYS = 3        -- and for how long
+local CATCHUP_HOURS = 24   -- how far back a guildmate fills in what you missed
+local CATCHUP_MAX = 60     -- and at most this many messages (they travel slowly)
+-- { t, channel, sender, guid, text, away }; saved per guild between sessions
+-- (CharterDB.chat) once the guild is known
+C.chatLog = {}
+
+-- the game server's clock, so everyone's messages line up
+local function now() return (GetServerTime and GetServerTime()) or time() end
 
 local page
 C.chatChannel = "GUILD"   -- where typed messages go (officers can switch)
@@ -43,7 +51,7 @@ end
 local function store(channel, text, sender, guid)
   if C.IsSecret(text) or C.IsSecret(sender) then return end
   if C.IsSecret(guid) then guid = nil end
-  local m = { t = time(), channel = channel, sender = sender or "?", guid = guid, text = text or "" }
+  local m = { t = now(), channel = channel, sender = sender or "?", guid = guid, text = text or "" }
   table.insert(C.chatLog, m)
   while #C.chatLog > HISTORY do table.remove(C.chatLog, 1) end
   if channel == "GUILD" or C:IAmOfficer() then
@@ -85,15 +93,167 @@ local function onLinkEnter(frame, link)
   if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then GameTooltip:Show() else GameTooltip:Hide() end
 end
 
+local AWAY_LINE = "|cff8d93a0-- while you were away --|r"
+
+local function fill(frame)
+  local divider = false
+  for _, m in ipairs(C.chatLog) do
+    if m.channel == "GUILD" or C:IAmOfficer() then
+      if m.away and not divider then
+        divider = true
+        pcall(frame.AddMessage, frame, AWAY_LINE)
+      end
+      pcall(frame.AddMessage, frame, C.ChatFormat(m))
+    end
+  end
+end
+
 function C:AddChatSink(frame)
   table.insert(C.chatSinks, frame)
   frame:SetScript("OnHyperlinkClick", onLinkClick)
   frame:SetScript("OnHyperlinkEnter", onLinkEnter)
   frame:SetScript("OnHyperlinkLeave", function() GameTooltip:Hide() end)
-  for _, m in ipairs(C.chatLog) do
-    if m.channel == "GUILD" or C:IAmOfficer() then pcall(frame.AddMessage, frame, C.ChatFormat(m)) end
+  fill(frame)
+end
+
+-- Draw every chat panel again (after history was loaded or filled in).
+function C:RedrawChat()
+  for _, frame in ipairs(C.chatSinks) do
+    if frame.Clear then pcall(frame.Clear, frame) end
+    fill(frame)
   end
 end
+
+-- Saved history and catching up -------------------------------------------------
+-- Chat is kept between sessions (last KEEP_DAYS days, HISTORY messages). When
+-- you log in, Charter asks guildmates running Charter for what was said since
+-- you last logged off; one of them answers (officer chat only between
+-- officers, on the officer channel). Only what someone with Charter saw can
+-- be filled in: the game keeps no chat history of its own.
+local function prune(log)
+  local cutoff = now() - KEEP_DAYS * 86400
+  local i = 1
+  while i <= #log do
+    if (log[i].t or 0) < cutoff then table.remove(log, i) else i = i + 1 end
+  end
+  while #log > HISTORY do table.remove(log, 1) end
+end
+
+local function sameMessage(a, b)
+  return a.sender == b.sender and a.channel == b.channel and a.text == b.text and math.abs((a.t or 0) - (b.t or 0)) <= 5
+end
+
+local seenTicker
+C:Listen("READY", function()
+  local key = C:GuildKey()
+  if not key or C.chatSaved then return end
+  C.db.chat = C.db.chat or {}
+  C.db.chatSeen = C.db.chatSeen or {}
+  local saved = C.db.chat[key] or {}
+  C.db.chat[key] = saved
+  for _, m in ipairs(saved) do m.away = nil end
+  -- messages that arrived before the guild was known go on the end
+  for _, m in ipairs(C.chatLog) do table.insert(saved, m) end
+  table.sort(saved, function(a, b) return (a.t or 0) < (b.t or 0) end)
+  prune(saved)
+  C.chatLog = saved
+  C.chatSaved = true
+  C:RedrawChat()
+
+  -- when you were last online, then keep that up to date
+  local lastSeen = C.db.chatSeen[key]
+  local function mark() C.db.chatSeen[key] = now() end
+  mark()
+  if not seenTicker then seenTicker = C_Timer.NewTicker(60, mark) end
+  C:On("PLAYER_LOGOUT", mark)
+
+  -- ask for what was said while you were away
+  if lastSeen and now() - lastSeen > 120 then
+    local since = math.max(lastSeen, now() - CATCHUP_HOURS * 3600)
+    C_Timer.After(8, function()
+      C:RequestChatHistory("chat", since)
+      if C:IAmOfficer() then C:RequestChatHistory("ochat", since) end
+    end)
+  end
+end)
+
+local SCOPE_CHAT = { chat = "GUILD", ochat = "OFFICER" }
+local F, R = C.SEP_FIELD, C.SEP_REC
+local pendingReply = {}     -- [scope .. requester] = true while we're about to answer
+local caughtUp = { chat = 0, ochat = 0 }
+
+function C:RequestChatHistory(scope, since)
+  if not self.db.settings.syncEnabled then return end
+  self:Send(table.concat({ "H", self.ShortGuid(UnitGUID("player")), scope, tostring(math.floor(since)) }, F), SCOPE_CHAT[scope])
+  self:Debug("Asked guildmates for " .. (scope == "ochat" and "officer" or "guild") .. " chat since " .. date("%a %H:%M", since) .. ".")
+end
+
+-- "H" (someone asks for chat since a time) and "Y" (an answer), from Sync's
+-- message handler once the sender is checked to be a guild member.
+function C:OnChatHistory(kind, h, parts, scope, senderRec)
+  local channel = SCOPE_CHAT[scope]
+  if not channel then return end
+  if kind == "H" then
+    local since = tonumber(h[4])
+    if not since then return end
+    local key = scope .. (h[2] or "")
+    if pendingReply[key] then return end
+    pendingReply[key] = true
+    -- wait a moment so that only one guildmate answers: whoever answers
+    -- first, the others see it and stay quiet
+    C_Timer.After(1 + math.random() * 4, function()
+      if not pendingReply[key] then return end
+      pendingReply[key] = nil
+      local picked = {}
+      for i = #C.chatLog, 1, -1 do
+        local m = C.chatLog[i]
+        if (m.t or 0) <= since then break end
+        if m.channel == channel and not m.away then table.insert(picked, 1, m) end
+        if #picked >= CATCHUP_MAX then break end
+      end
+      if #picked == 0 then return end
+      local body = table.concat({ "Y", C.ShortGuid(UnitGUID("player")), scope, h[2] or "" }, F)
+      for _, m in ipairs(picked) do
+        body = body .. R .. table.concat({ tostring(m.t), m.sender or "?", m.text or "" }, F)
+      end
+      C:Send(body, channel)
+      C:Debug("Sent " .. #picked .. " chat messages to " .. C.DisplayName(senderRec.name) .. ".")
+    end)
+  elseif kind == "Y" then
+    pendingReply[scope .. (h[4] or "")] = nil   -- someone answered: don't answer too
+    if h[4] ~= C.ShortGuid(UnitGUID("player")) then return end
+    local added = 0
+    local g = C:Guild()
+    for i = 2, #parts do
+      local r = C.Split(parts[i], F)
+      local t = tonumber(r[1])
+      if t and r[2] and r[2] ~= "" and t <= now() + 300 then
+        local sender = r[2]
+        local found = C:FindByName(sender)
+        local m = { t = t, channel = channel, sender = sender, guid = found and found.guid or nil, text = r[3] or "", away = true }
+        local dup = false
+        for _, old in ipairs(C.chatLog) do
+          if sameMessage(old, m) then dup = true break end
+        end
+        if not dup then
+          table.insert(C.chatLog, m)
+          added = added + 1
+        end
+      end
+    end
+    if added > 0 then
+      table.sort(C.chatLog, function(a, b) return (a.t or 0) < (b.t or 0) end)
+      prune(C.chatLog)
+      caughtUp[scope] = caughtUp[scope] + added
+      C:RedrawChat()
+      C:Print("Caught up on " .. caughtUp[scope] .. " " .. (scope == "ochat" and "officer" or "guild")
+        .. " chat message" .. (caughtUp[scope] == 1 and "" or "s") .. " from while you were away (from "
+        .. C.DisplayName(senderRec.name) .. ").")
+    end
+  end
+end
+
+
 
 -- Shift-clicking an item, recipe or spell puts its link into the game's own
 -- chat box only. While one of Charter's chat boxes is being typed in, put

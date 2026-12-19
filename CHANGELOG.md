@@ -3,6 +3,8 @@
 ## 0.3.9
 
 - Charter no longer prints "The game blocked Charter from using ..." in chat; it only shows with /charter debug on (and /charter probe still records the last one).
+- Charter's chat keeps its history between sessions: the last 3 days (up to 300 messages) of guild chat, and officer chat for officers.
+- Catch up on chat you missed: when you log in, Charter asks guildmates running Charter for what was said since you last logged off (up to 24 hours, 60 messages) and adds it under a "while you were away" line. Officer chat only comes from other officers. It can only fill in what someone with Charter saw while you were offline.
 - Member cards have a Whisper button. If the member is offline but one of their alts is online, it whispers the alt.
 
 ## 0.3.8
