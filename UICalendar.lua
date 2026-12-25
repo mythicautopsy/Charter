@@ -23,6 +23,7 @@ local rows, lines = {}, {}
 -- minute steppers, and quick raid times. Times are local.
 
 local picker
+local poster   -- the full-screen raid view (Export)
 local QUICK_TIMES = { { 19, 0 }, { 19, 30 }, { 20, 0 }, { 20, 30 }, { 21, 0 } }
 local MONTHS = { "January", "February", "March", "April", "May", "June", "July",
   "August", "September", "October", "November", "December" }
@@ -413,7 +414,7 @@ end
 
 local function editTime(ev)
   C:ShowWhenPicker({
-    heading = "Change the raid",
+    heading = "Change Raid Timing",
     title = ev.title or "",
     t = ev.t,
     onSave = function(nt, title)
@@ -444,6 +445,12 @@ end
 
 local function build(p)
   page = p
+  -- closing Charter (or leaving this tab) closes its pop-ups too
+  p:HookScript("OnHide", function()
+    if picker then picker:Hide() end
+    if dialog then dialog:Hide() end
+    if poster then poster:Hide() end
+  end)
 
   local head = UI.Text(p, 11, col.gold)
   head:SetPoint("TOPLEFT", LIST_X, -18)
@@ -1318,7 +1325,6 @@ end
 -- own screenshot. Addons can't make image files; the game saves this one in
 -- World of Warcraft/_forever_/Screenshots.
 
-local poster
 local pool = { texts = {}, icons = {}, nt = 0, ni = 0 }
 
 local function ptext(size, color)
