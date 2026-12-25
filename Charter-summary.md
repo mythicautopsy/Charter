@@ -150,9 +150,33 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   applications also carry a date, so the same import can set join dates for
   members who joined through the form.
 - From the proposal: ban list with alts, promotion/inactivity rules with a
-  macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events.
+  macro, recruitment tracking, recipes ("Crafters" tab), Raid-Helper events (done in 0.3.11).
+
+## Raid calendar (0.3.11)
+- Events.lua: ParseRaidHelper reads flat JSON objects with patterns (sign-up
+  objects have "userId" or "slotNumber"). Comp tool export (sample 25 Dec
+  2026, Team A/B): slots[] {name, className = role (Tank/Healer/Melee/Ranged),
+  specName (may end in a digit: "Holy1"), color = class colour, groupNumber},
+  groups[] {name, position}, dividers[] {name, position} -> a group's team is
+  the last divider before its position. No date in the comp export, so the
+  officer types date and time (local) on import. Top-level fields (id, title,
+  startTime) are read with every [...] removed; comp title "Composition Tool"
+  is ignored. Event JSON (signUps, startTime, className Bench/Tentative/Late/
+  Absence) is supported but untested against a real export.
+- Name matching (ResolveSignup): officer link (g.rhLinks[userId] = guid),
+  then <...>, (...), bare, [...] as full names, then a unique first name (or
+  unique with the same class). "(...)" becomes a note unless it was the name.
+- Sync: scope "ev" on GUILD, kinds E (full raid), X (removed), Q (ask). Only
+  E/X from officers are accepted; officers answer Q 2-6 s later, skipping a
+  raid sent in the last 30 s. eventsGone stops a stale copy coming back.
+- Cohort (separate raid addon) is being folded into Charter later; its group
+  optimiser / attendance ideas would build on this data.
 
 ## Changes
+### 0.3.11 (not released yet)
+- Calendar tab (UICalendar.lua) and Events.lua; see "Raid calendar".
+  Tab order: roster, professions, calendar, overview, log, settings.
+
 ### 0.3.10 (not released yet)
 - Roster: state.online -> state.offline ("Show offline" chip); charPasses
   requires online unless offline or inactive is on. Profession cycler

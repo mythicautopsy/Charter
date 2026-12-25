@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.11
+
+- New Calendar tab for guild raids from Raid-Helper. An officer clicks Import, pastes the JSON from Raid-Helper's comp tool (or an event's sign-ups), and picks the date and time. Charter sends the raid to guildmates running Charter, so only one officer needs to paste. Pasting the same raid again updates it.
+- Each raid shows its teams and groups (for example Team A, groups 1 to 4), every player in their class colour with an online dot, plus counts of tanks, healers, melee and ranged. Your own spot is highlighted, and the raid list shows which team and group you're in.
+- Raid-Helper names are matched to guild members: "Nick <Character Name>", "Nick (Character Name)" or a first name that only one member has. Notes like "*sat only" are kept. Officers can right-click anyone not found and say which character they are; Charter remembers that for later imports.
+- Click a player to whisper them (or their online alt); right-click for the usual menu.
+- Officers can change a raid's time or remove it. Times are entered in your local time and every guildmate sees them in theirs.
+- If you're in a raid starting within 12 hours, Charter reminds you at login with your team and group.
+- Raids are kept for 14 days after they start.
+
 ## 0.3.10
 
 - Roster shows online members only by default. The Online filter is replaced by "Show offline" to list everyone (Inactive still shows offline players on its own).

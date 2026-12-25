@@ -22,6 +22,7 @@ Charter is one window for the whole guild. Players get a profile and a clear vie
 - A member card with rank, last seen, profile, professions, alts, notes and rank history.
 - Guild chat inside the window, kept between sessions, with what you missed while offline filled in by guildmates running Charter.
 - A Professions tab listing everyone with each profession and what they can craft, with filters by quality (common to epic, plus enchants), a search to find who can make an item, and key cooldowns like transmutes and Mooncloth (recipes and cooldowns come from Profession Master, if you use it).
+- A Calendar tab for guild raids: an officer pastes the JSON from Raid-Helper's comp tool and everyone running Charter sees the raid in their own time zone, with its teams, groups, roles, who's online, and where they're placed.
 - Mains and alts. Mark one of your characters as your main and your other characters on the same account link to it automatically when you log in on them.
 - Your profile (Discord name, role, play times) is shared with your guildmates. Your alts use the same profile.
 - Your professions and skill levels are shared automatically. If you use Profession Master, Charter also shows the professions and recipe counts it knows for guildmates who don't run Charter, refreshed each time you log in.

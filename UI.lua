@@ -280,6 +280,7 @@ local win
 local TABS = {
   { key = "roster",   label = "Roster" },
   { key = "professions", label = "Professions" },
+  { key = "calendar", label = "Calendar" },
   { key = "overview", label = "Overview" },
   { key = "log",      label = "Log",      officer = true },
   { key = "settings", label = "Settings" },

@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Charter
-## Notes: Guild roster, alts, notes, professions, LFG status, join and rank history, and an officer change log, synced between guildmates.
+## Notes: Guild roster, alts, notes, professions, raid calendar, LFG status, join and rank history, and an officer change log, synced between guildmates.
 ## Author: mythicautopsy - The Monsoon Brigade @ Alliance PVE
-## Version: 0.3.10
+## Version: 0.3.11
 ## SavedVariables: CharterDB
 ## OptionalDeps: ProfessionMaster
 ## X-Category: Guild
@@ -18,6 +18,7 @@ Roster.lua
 Comm.lua
 Sync.lua
 Professions.lua
+Events.lua
 LFG.lua
 GuildActions.lua
 Probe.lua
@@ -27,5 +28,6 @@ UIChat.lua
 UILog.lua
 UIOverview.lua
 UIProfessions.lua
+UICalendar.lua
 UISettings.lua
 GuildHooks.lua

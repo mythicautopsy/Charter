@@ -1,0 +1,563 @@
+-- Charter: guild raids from Raid-Helper.
+--
+-- An officer pastes Raid-Helper JSON (the comp tool's export, or an event's
+-- sign-ups) and picks the date and time. Charter keeps the raid and sends it
+-- to guildmates over the guild addon channel, so only one officer pastes.
+--
+-- Stored in CharterDB.guilds[key]:
+--   events[id]     = { id, t, title, by, updated, slots = { slot, ... } }
+--   eventsGone[id] = time it was removed (so an old copy can't bring it back)
+--   rhLinks[discordUserId] = member guid (an officer's "this is who it is")
+-- slot = { u = discord user id, raw = Raid-Helper name, c = character name
+--          ("" if not found), cls, spec, role (T/H/M/R), grp, team, note,
+--          st = status ("" or Bench / Tentative / Late / Absent) }
+--
+-- Wire (scope "ev", GUILD; only accepted from officers):
+--   E: E, sender, "ev", id, t, updated, title, by   then one record per slot:
+--      u, raw, c, cls, spec, role, grp, team, note, st
+--   X: X, sender, "ev", id, updated                 (removed)
+--   Q: Q, sender, "ev", newest updated the sender has (asks officers for raids)
+local _, C = ...
+local F, R = C.SEP_FIELD, C.SEP_REC
+
+local KEEP_DAYS = 14   -- raids are kept this long after they start
+
+C.ROLE_LABEL = { T = "Tanks", H = "Healers", M = "Melee", R = "Ranged" }
+
+-- Raid-Helper colours each class the way the game does
+local COLOR_CLASS = {
+  c69b6d = "WARRIOR", c79c6e = "WARRIOR", f48cba = "PALADIN", f58cba = "PALADIN",
+  aad372 = "HUNTER", abd473 = "HUNTER", fff468 = "ROGUE", fff569 = "ROGUE",
+  ffffff = "PRIEST", ["0070dd"] = "SHAMAN", ["0070de"] = "SHAMAN",
+  ["3fc7eb"] = "MAGE", ["69ccf0"] = "MAGE", ["8788ee"] = "WARLOCK", ["9482c9"] = "WARLOCK",
+  ff7c0a = "DRUID", ff7d0a = "DRUID",
+}
+local CLASS_WORDS = {
+  warrior = "WARRIOR", paladin = "PALADIN", hunter = "HUNTER", rogue = "ROGUE", priest = "PRIEST",
+  shaman = "SHAMAN", mage = "MAGE", warlock = "WARLOCK", druid = "DRUID",
+}
+-- specs that only one class has
+local SPEC_CLASS = {
+  arms = "WARRIOR", fury = "WARRIOR", retribution = "PALADIN", shockadin = "PALADIN",
+  discipline = "PRIEST", shadow = "PRIEST", smite = "PRIEST",
+  balance = "DRUID", feral = "DRUID", guardian = "DRUID",
+  elemental = "SHAMAN", enhancement = "SHAMAN",
+  arcane = "MAGE", fire = "MAGE", frost = "MAGE",
+  affliction = "WARLOCK", demonology = "WARLOCK", destruction = "WARLOCK",
+  beastmastery = "HUNTER", marksmanship = "HUNTER", survival = "HUNTER",
+  assassination = "ROGUE", combat = "ROGUE", subtlety = "ROGUE",
+}
+local ROLE_WORDS = {
+  tank = "T", tanks = "T", healer = "H", healers = "H", heal = "H",
+  melee = "M", ranged = "R", caster = "R", casters = "R",
+}
+local SPEC_ROLE = {
+  protection = "T", guardian = "T",
+  holy = "H", discipline = "H", restoration = "H",
+  arms = "M", fury = "M", retribution = "M", feral = "M", enhancement = "M",
+  assassination = "M", combat = "M", subtlety = "M", survival = "M",
+}
+-- Raid-Helper puts these in className for people who aren't simply signed
+local STATUS_WORDS = {
+  bench = "Bench", tentative = "Tentative", late = "Late", absence = "Absent", absent = "Absent",
+}
+
+-- JSON helpers ------------------------------------------------------------------------
+-- (Raid-Helper's JSON is flat enough to read with patterns: each sign-up is
+-- an object with no objects inside it.)
+
+local function utf8char(cp)
+  if cp >= 0xD800 and cp <= 0xDFFF then return "" end   -- half an emoji
+  if cp < 0x80 then return string.char(cp) end
+  if cp < 0x800 then return string.char(0xC0 + math.floor(cp / 64), 0x80 + cp % 64) end
+  return string.char(0xE0 + math.floor(cp / 4096), 0x80 + math.floor(cp / 64) % 64, 0x80 + cp % 64)
+end
+
+local INVISIBLE = { [0x200B] = true, [0x200C] = true, [0x200D] = true, [0x2060] = true, [0x2063] = true, [0xFEFF] = true }
+local ESCAPES = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", n = " ", r = " ", t = " ", b = "", f = "" }
+
+local function unescape(s)
+  s = s:gsub("\\u(%x%x%x%x)", function(h)
+    local cp = tonumber(h, 16)
+    if INVISIBLE[cp] then return "" end
+    return utf8char(cp)
+  end)
+  s = s:gsub("\\(.)", ESCAPES)
+  -- the same invisible characters, unescaped (U+2063, U+200B..D, U+FEFF)
+  s = s:gsub("\226\129\163", ""):gsub("\226\128[\139\140\141]", ""):gsub("\239\187\191", "")
+  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function str(obj, key)
+  local v = obj:match('"' .. key .. '"%s*:%s*"(.-[^\\])"')
+  if not v and obj:find('"' .. key .. '"%s*:%s*""') then v = "" end
+  return v and unescape(v) or nil
+end
+
+local function num(obj, key)
+  return tonumber(obj:match('"' .. key .. '"%s*:%s*"?(%-?%d+)'))
+end
+
+-- Names --------------------------------------------------------------------------------
+-- Raid-Helper names are Discord nicknames, often with the character in them:
+--   "Teddimon <Kani Nabe>"        -> character in <>
+--   "shano (Chaddius Massivus)"   -> character, or a note, in ()
+--   "[chunk0meat] <Lychee Baikia>"
+--   "Cyndehime *sat only"         -> "sat only" is a note
+local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+local function nameParts(raw)
+  local s, note = raw, nil
+  local star = s:match("%*%s*(.-)%s*$")
+  if star then
+    note = star ~= "" and star or nil
+    s = s:gsub("%s*%*.*$", "")
+  end
+  local angle = s:match("<([^>]+)>")
+  local paren = s:match("%(([^%)]+)%)")
+  local square = s:match("%[([^%]]+)%]")
+  local bare = trim((s:gsub("%b<>", ""):gsub("%b()", ""):gsub("%b[]", "")))
+  local cands = {}
+  for _, c in ipairs({ angle or "", paren or "", bare, square or "" }) do
+    c = trim(c)
+    if c ~= "" then cands[#cands + 1] = c end
+  end
+  return cands, note, angle and trim(angle) or nil, paren and trim(paren) or nil, bare
+end
+
+-- The guild member a sign-up is, or nil.
+function C:ResolveSignup(slot)
+  local g = self:Guild()
+  if not g then return nil end
+  local link = g.rhLinks and slot.u and g.rhLinks[slot.u]
+  if link and g.members[link] then return g.members[link] end
+  if slot.c and slot.c ~= "" then
+    local rec = self:FindByName(slot.c)
+    if rec then return rec end
+  end
+  local cands = nameParts(slot.raw or "")
+  for _, cand in ipairs(cands) do
+    local rec = self:FindByName(cand)
+    if rec then return rec end
+  end
+  -- one word ("Saber"): the only member whose first name it is, or the only
+  -- one of the right class
+  for _, cand in ipairs(cands) do
+    local key = self.NameKey(cand)
+    if not key:find(" ") then
+      local hits, classHits = {}, {}
+      for _, rec in pairs(g.members) do
+        local first = self.NameKey(rec.name or ""):match("^(%S+)")
+        if first == key then
+          hits[#hits + 1] = rec
+          if slot.cls and rec.class == slot.cls then classHits[#classHits + 1] = rec end
+        end
+      end
+      if #hits == 1 then return hits[1] end
+      if #classHits == 1 then return classHits[1] end
+    end
+  end
+  return nil
+end
+
+-- The name to show for a sign-up nobody matched yet.
+function C.SignupDisplayName(slot)
+  local _, _, angle, _, bare = nameParts(slot.raw or "")
+  return angle or (bare ~= "" and bare) or slot.raw or "?"
+end
+
+-- Parsing -------------------------------------------------------------------------------
+
+local function classOf(color, className, specName)
+  local c = color and COLOR_CLASS[color:lower():gsub("^#", "")]
+  if c then return c end
+  local cn = (className or ""):lower()
+  if CLASS_WORDS[cn] then return CLASS_WORDS[cn] end
+  local sp = (specName or ""):lower():gsub("%d+$", "")
+  return SPEC_CLASS[sp]
+end
+
+local function roleOf(className, roleName, specName)
+  local r = ROLE_WORDS[(className or ""):lower()] or ROLE_WORDS[(roleName or ""):lower()]
+  if r then return r end
+  local sp = (specName or ""):lower():gsub("%d+$", "")
+  if SPEC_ROLE[sp] then return SPEC_ROLE[sp] end
+  if sp ~= "" then return "R" end
+  return ""
+end
+
+-- Raid-Helper JSON -> { id, t, title, slots, teams }, or nil and a reason.
+function C:ParseRaidHelper(text)
+  text = (text or ""):gsub("\r", "")
+  if not text:find("{") then return nil, "That isn't Raid-Helper JSON. Paste the whole export, starting with {." end
+
+  -- teams: the comp tool's dividers sit between its groups
+  local groupTeam = {}
+  local groupsTxt = text:match('"groups"%s*:%s*%[(.-)%]')
+  local divTxt = text:match('"dividers"%s*:%s*%[(.-)%]')
+  local teams = {}
+  if groupsTxt then
+    local dividers = {}
+    for obj in (divTxt or ""):gmatch("{[^{}]*}") do
+      local pos = num(obj, "position")
+      if pos then dividers[#dividers + 1] = { pos = pos, name = C.Clean(str(obj, "name") or "", 30) } end
+    end
+    table.sort(dividers, function(a, b) return a.pos < b.pos end)
+    local i = 0
+    for obj in groupsTxt:gmatch("{[^{}]*}") do
+      i = i + 1
+      local pos = num(obj, "position") or i
+      local team
+      for _, d in ipairs(dividers) do
+        if d.pos < pos and d.name ~= "" then team = d.name end
+      end
+      groupTeam[i] = team
+      if team and not teams[team] then
+        teams[team] = true
+        teams[#teams + 1] = team
+      end
+    end
+  end
+
+  local slots = {}
+  for obj in text:gmatch("{[^{}]*}") do
+    if obj:find('"userId"') or obj:find('"slotNumber"') then
+      local raw = str(obj, "name")
+      if raw and raw ~= "" then
+        local className = str(obj, "className") or ""
+        local specName = str(obj, "specName") or ""
+        local status = STATUS_WORDS[className:lower()] or STATUS_WORDS[(str(obj, "status") or ""):lower()] or ""
+        local grp = num(obj, "groupNumber") or num(obj, "partyId")
+        local cands, note, angle, paren = nameParts(raw)
+        slots[#slots + 1] = {
+          u = str(obj, "userId") or (num(obj, "userId") and tostring(num(obj, "userId"))) or "",
+          raw = C.Clean(raw, 60),
+          c = "",
+          cls = classOf(str(obj, "color"), className, specName) or "",
+          spec = C.Clean((specName:gsub("%d+$", "")), 20),
+          role = roleOf(className, str(obj, "roleName"), specName),
+          grp = grp,
+          team = grp and groupTeam[grp] or nil,
+          note = C.Clean(note or "", 40),
+          st = status,
+          paren = paren, angle = angle,   -- used once, to pick the note below
+        }
+      end
+    end
+  end
+  if #slots == 0 then return nil, "No sign-ups found in that JSON." end
+
+  -- the event's own fields: what is left with every [...] list taken out
+  -- (each sign-up has an "id" too)
+  local top = text:gsub("%b[]", "")
+  local title = str(top, "title")
+  if title == "Composition Tool" then title = nil end
+  local t = num(top, "startTime") or num(top, "date")
+  if t and t > 1e11 then t = math.floor(t / 1000) end   -- milliseconds
+  local id = top:match('"id"%s*:%s*"?(%d+)') or tostring(C.Hash(text))
+  return { id = id, t = t, title = title and C.Clean(title, 60) or nil, slots = slots, teams = teams }
+end
+
+-- Matching ------------------------------------------------------------------------------
+
+-- Fill in each sign-up's character (and its note) from the roster.
+function C:MatchSlots(ev)
+  for _, s in ipairs(ev.slots) do
+    local rec = self:ResolveSignup(s)
+    s.c = rec and rec.name or ""
+    if s.paren or s.angle then
+      -- "(text)" is a note unless it was the character's name
+      local recKey = rec and self.NameKey(rec.name)
+      local isNote = s.paren and ((rec and self.NameKey(s.paren) ~= recKey) or (not rec and s.angle))
+      if isNote then
+        s.note = C.Clean(s.paren .. (s.note ~= "" and (", " .. s.note) or ""), 40)
+      end
+    end
+    s.paren, s.angle = nil, nil
+  end
+end
+
+-- Storage -------------------------------------------------------------------------------
+
+function C:Events()
+  local g = self:Guild()
+  if not g then return {} end
+  g.events = g.events or {}
+  g.eventsGone = g.eventsGone or {}
+  g.rhLinks = g.rhLinks or {}
+  return g.events
+end
+
+-- Raids, soonest first; past ones (started over 6 hours ago) at the end, newest first.
+function C:SortedEvents()
+  local now = self.Now()
+  local up, past = {}, {}
+  for _, ev in pairs(self:Events()) do
+    if (ev.t or 0) > now - 6 * 3600 then up[#up + 1] = ev else past[#past + 1] = ev end
+  end
+  table.sort(up, function(a, b) return (a.t or 0) < (b.t or 0) end)
+  table.sort(past, function(a, b) return (a.t or 0) > (b.t or 0) end)
+  return up, past
+end
+
+local function prune()
+  local g = C:Guild()
+  if not g then return end
+  C:Events()
+  local cutoff = C.Now() - KEEP_DAYS * 86400
+  for id, ev in pairs(g.events) do
+    if (ev.t or 0) < cutoff then g.events[id] = nil end
+  end
+  for id, t in pairs(g.eventsGone) do
+    if t < cutoff then g.eventsGone[id] = nil end
+  end
+end
+
+-- Sending -------------------------------------------------------------------------------
+
+local lastSent = {}   -- [id] = GetTime() we last sent it
+
+function C:SendEvent(ev)
+  local c = C.Clean
+  local body = table.concat({ "E", C.ShortGuid(UnitGUID("player")), "ev", ev.id, tostring(ev.t or 0),
+    tostring(ev.updated or 0), c(ev.title, 60), c(ev.by, 40) }, F)
+  for _, s in ipairs(ev.slots) do
+    body = body .. R .. table.concat({ c(s.u, 24), c(s.raw, 60), c(s.c, 40), c(s.cls, 12), c(s.spec, 20),
+      c(s.role, 1), tostring(s.grp or ""), c(s.team, 30), c(s.note, 40), c(s.st, 12) }, F)
+  end
+  lastSent[ev.id] = GetTime()
+  self:Send(body, "GUILD")
+end
+
+-- An officer saves a raid (new or changed) and sends it to the guild.
+function C:SaveEvent(ev)
+  local g = self:Guild()
+  if not g or not self:IAmOfficer() then return end
+  local events = self:Events()
+  local me = g.members[UnitGUID("player") or ""]
+  ev.by = me and me.name or UnitName("player")
+  ev.updated = self.Now()
+  self:MatchSlots(ev)
+  ev.teams = nil
+  events[ev.id] = ev
+  g.eventsGone[ev.id] = nil
+  self:SendEvent(ev)
+  self:Fire("EVENTS_UPDATED")
+end
+
+function C:RemoveEvent(id)
+  local g = self:Guild()
+  if not g or not self:IAmOfficer() then return end
+  local events = self:Events()
+  if not events[id] then return end
+  events[id] = nil
+  local t = self.Now()
+  g.eventsGone[id] = t
+  self:Send(table.concat({ "X", C.ShortGuid(UnitGUID("player")), "ev", id, tostring(t) }, F), "GUILD")
+  self:Fire("EVENTS_UPDATED")
+end
+
+-- An officer says which member a sign-up is; it sticks for later imports.
+function C:LinkSignup(slot, rec)
+  local g = self:Guild()
+  if not g or not self:IAmOfficer() then return end
+  self:Events()
+  g.rhLinks[slot.u] = rec.guid
+  for _, ev in pairs(g.events) do
+    local changed = false
+    for _, s in ipairs(ev.slots) do
+      if s.u ~= "" and s.u == slot.u and s.c ~= rec.name then
+        s.c = rec.name
+        changed = true
+      end
+    end
+    if changed then
+      ev.updated = self.Now()
+      self:SendEvent(ev)
+    end
+  end
+  self:Fire("EVENTS_UPDATED")
+end
+
+-- Receiving -----------------------------------------------------------------------------
+
+local pendingQ = {}
+
+function C:OnEventMessage(kind, h, parts, senderRec)
+  local g = self:Guild()
+  if not g then return end
+  local events = self:Events()
+
+  if kind == "Q" then
+    if not self:IAmOfficer() then return end
+    local since = tonumber(h[4]) or 0
+    local key = h[2] or ""
+    if pendingQ[key] then return end
+    pendingQ[key] = true
+    C_Timer.After(2 + math.random() * 4, function()
+      pendingQ[key] = nil
+      local up = self:SortedEvents()
+      for _, ev in ipairs(up) do
+        -- another officer may have just sent it
+        if (ev.updated or 0) > since and not (lastSent[ev.id] and GetTime() - lastSent[ev.id] < 30) then
+          self:SendEvent(ev)
+        end
+      end
+    end)
+    return
+  end
+
+  -- raids only come from officers
+  if not self:RankIsOfficer(senderRec.rankIndex) then
+    self:Debug("Ignored a raid from " .. self.DisplayName(senderRec.name) .. ": not an officer.")
+    return
+  end
+  local id = h[4]
+  if not id or id == "" then return end
+
+  if kind == "X" then
+    local t = tonumber(h[5]) or 0
+    local cur = events[id]
+    if cur and (cur.updated or 0) > t then return end
+    events[id] = nil
+    g.eventsGone[id] = math.max(g.eventsGone[id] or 0, t)
+    self:Fire("EVENTS_UPDATED")
+    return
+  end
+
+  if kind ~= "E" then return end
+  local t, updated = tonumber(h[5]) or 0, tonumber(h[6]) or 0
+  if g.eventsGone[id] and g.eventsGone[id] >= updated then return end
+  local cur = events[id]
+  if cur and (cur.updated or 0) >= updated then return end
+  lastSent[id] = GetTime()   -- someone sent it: officers answering a Q skip it
+  local ev = { id = id, t = t, updated = updated, title = h[7] or "", by = h[8] or "", slots = {} }
+  for i = 2, #parts do
+    local r = self.Split(parts[i], F)
+    if r[2] and r[2] ~= "" then
+      ev.slots[#ev.slots + 1] = {
+        u = r[1] or "", raw = r[2], c = r[3] or "", cls = r[4] or "", spec = r[5] or "", role = r[6] or "",
+        grp = tonumber(r[7] or ""), team = (r[8] ~= "" and r[8]) or nil, note = r[9] or "", st = r[10] or "",
+      }
+    end
+  end
+  events[id] = ev
+  self:Fire("EVENTS_UPDATED")
+  self:Debug("Got the raid \"" .. (ev.title ~= "" and ev.title or "Raid") .. "\" from " .. self.DisplayName(senderRec.name) .. ".")
+end
+
+function C:RequestEvents()
+  local newest = 0
+  for _, ev in pairs(self:Events()) do newest = math.max(newest, ev.updated or 0) end
+  self:Send(table.concat({ "Q", C.ShortGuid(UnitGUID("player")), "ev", tostring(newest) }, F), "GUILD")
+end
+
+-- Time ----------------------------------------------------------------------------------
+
+function C.TimeOfDay(t)
+  if GetCVar and GetCVar("timeMgrUseMilitaryTime") == "1" then return date("%H:%M", t) end
+  local s = date("%I:%M %p", t):lower():gsub("^0", "")
+  return s
+end
+
+function C.EventWhen(t, long)
+  if not t or t == 0 then return "No time set" end
+  return date(long and "%A %d %b" or "%a %d %b", t) .. ", " .. C.TimeOfDay(t)
+end
+
+-- "in 2 days 3 h", "in 40 min", "started 1 h ago"
+function C.Until(t)
+  if not t or t == 0 then return "" end
+  local d = t - C.Now()
+  local function span(s)
+    if s >= 2 * 86400 then return math.floor(s / 86400) .. " days" end
+    if s >= 86400 then return "1 day " .. math.floor((s - 86400) / 3600) .. " h" end
+    if s >= 3600 then
+      local m = math.floor((s % 3600) / 60)
+      return math.floor(s / 3600) .. " h" .. (m > 0 and (" " .. m .. " min") or "")
+    end
+    return math.max(1, math.floor(s / 60)) .. " min"
+  end
+  if d > 0 then return "in " .. span(d) end
+  if d > -6 * 3600 then return "started " .. span(-d) .. " ago" end
+  return C.Ago(t)
+end
+
+-- Typed date and time -> epoch. date: "27/12", "27/12/2026", "2026-12-27",
+-- "today", "tomorrow", or a weekday ("sat"). time: "20:00", "8pm", "8:30 pm".
+local WEEKDAYS = { sun = 1, mon = 2, tue = 3, wed = 4, thu = 5, fri = 6, sat = 7 }
+
+function C.ParseWhen(dateText, timeText)
+  local dt = (dateText or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local tt = (timeText or ""):lower():gsub("%s+", "")
+  local now = date("*t")
+  local y, m, d
+  if dt == "today" or dt == "" then
+    y, m, d = now.year, now.month, now.day
+  elseif dt == "tomorrow" then
+    local tm = date("*t", time() + 86400)
+    y, m, d = tm.year, tm.month, tm.day
+  elseif WEEKDAYS[dt:sub(1, 3)] and dt:match("^%a+$") then
+    local ahead = (WEEKDAYS[dt:sub(1, 3)] - now.wday) % 7
+    local tm = date("*t", time() + ahead * 86400)
+    y, m, d = tm.year, tm.month, tm.day
+  else
+    local a, b, c = dt:match("^(%d+)%-(%d+)%-(%d+)$")
+    if a and #a == 4 then
+      y, m, d = tonumber(a), tonumber(b), tonumber(c)
+    else
+      d, m, y = dt:match("^(%d+)[/%.%-](%d+)[/%.%-]?(%d*)$")
+      d, m, y = tonumber(d), tonumber(m), tonumber(y)
+      if y and y < 100 then y = 2000 + y end
+      if d and not y then
+        y = now.year
+        -- "05/01" typed in December means next January
+        if m < now.month - 1 then y = y + 1 end
+      end
+    end
+  end
+  if not (y and m and d) or m < 1 or m > 12 or d < 1 or d > 31 then return nil, "Date not understood. Try 27/12, tomorrow or sat." end
+  local hh, mm, ap = tt:match("^(%d%d?)[:%.]?(%d%d)(%a*)$")
+  if not hh then hh, ap = tt:match("^(%d%d?)(%a*)$"); mm = "0" end
+  hh, mm = tonumber(hh), tonumber(mm)
+  if not hh then return nil, "Time not understood. Try 20:00 or 8pm." end
+  if ap == "pm" and hh < 12 then hh = hh + 12 elseif ap == "am" and hh == 12 then hh = 0 end
+  if hh > 23 or mm > 59 then return nil, "Time not understood. Try 20:00 or 8pm." end
+  return time({ year = y, month = m, day = d, hour = hh, min = mm, sec = 0 })
+end
+
+-- Where am I in this raid? -> slot, or nil
+function C:MySlot(ev)
+  for _, s in ipairs(ev.slots) do
+    local rec = self:ResolveSignup(s)
+    if rec and self:IsMine(rec) then return s, rec end
+  end
+end
+
+function C.SlotPlace(s)
+  local bits = {}
+  if s.team and s.team ~= "" then bits[#bits + 1] = s.team end
+  if s.grp then bits[#bits + 1] = "Group " .. s.grp end
+  if s.st and s.st ~= "" then bits[#bits + 1] = s.st end
+  return table.concat(bits, ", ")
+end
+
+-- Start-up ------------------------------------------------------------------------------
+
+C:Listen("READY", function()
+  prune()
+  C_Timer.After(20, function() C:RequestEvents() end)
+  -- a reminder when you're in a raid in the next 12 hours
+  C_Timer.After(30, function()
+    local up = C:SortedEvents()
+    local ev = up[1]
+    if not ev or not ev.t then return end
+    local d = ev.t - C.Now()
+    if d < 0 or d > 12 * 3600 then return end
+    local s = C:MySlot(ev)
+    if not s then return end
+    local place = C.SlotPlace(s)
+    C:Print((ev.title ~= "" and ev.title or "Raid") .. " " .. C.Until(ev.t) .. " (" .. C.TimeOfDay(ev.t) .. ")"
+      .. (place ~= "" and (". You're in " .. place) or "") .. ". /charter to see the groups.")
+  end)
+end)

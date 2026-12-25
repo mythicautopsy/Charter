@@ -1,0 +1,622 @@
+-- Charter: Calendar - guild raids imported from Raid-Helper. Left: upcoming
+-- raids (then recent ones). Right: the chosen raid's teams and groups, each
+-- player in class colour with whether they're online. Officers import,
+-- change the time, remove, and say who an unknown sign-up is.
+local _, C = ...
+local UI = C.UI
+local col = UI.colors
+
+local LIST_X, LIST_W = 24, 250
+local AREA_X = LIST_X + LIST_W + 20
+local ROW_H = 46          -- a raid in the list
+local LINE_H = 18         -- a player in a group
+local GROUP_W_MIN = 132
+local GOLD, MUTED, GOOD = "|cffe0b252", "|cff8d93a0", "|cff7fd18b"
+
+local page
+local state = { selected = nil }
+local rows, lines, groupLabels, teamLabels = {}, {}, {}, {}
+
+-- Import dialog --------------------------------------------------------------------------
+
+local dialog
+
+local function buildDialog()
+  local d = UI.Box(UIParent, col.bg, col.gold)
+  d:SetFrameStrata("DIALOG")
+  d:SetSize(560, 470)
+  d:SetPoint("CENTER", 0, 40)
+  d:EnableMouse(true)
+  d:SetMovable(true)
+  d:RegisterForDrag("LeftButton")
+  d:SetScript("OnDragStart", d.StartMoving)
+  d:SetScript("OnDragStop", d.StopMovingOrSizing)
+  d.title = UI.Text(d, 14)
+  d.title:SetPoint("TOPLEFT", 16, -14)
+  d.title:SetText("Import a raid from Raid-Helper")
+  local hint = UI.Text(d, 11, col.muted)
+  hint:SetPoint("TOPLEFT", 16, -34)
+  hint:SetPoint("RIGHT", -16, 0)
+  hint:SetWordWrap(true)
+  hint:SetJustifyH("LEFT")
+  hint:SetText("Copy the JSON from Raid-Helper's comp tool (or an event's sign-ups) and paste it below with Ctrl+V (Cmd+V on Mac). "
+    .. "Pasting the same raid again updates it. Times are your local time; guildmates see it in theirs.")
+
+  local function field(label, x, y, w, placeholder)
+    local l = UI.Text(d, 11, col.muted)
+    l:SetPoint("TOPLEFT", x, y)
+    l:SetText(label)
+    local b = UI.EditBox(d, w, 26)
+    b:SetPoint("TOPLEFT", x, y - 16)
+    b.placeholder:SetText(placeholder)
+    return b
+  end
+  d.name = field("Title", 16, -70, 260, "Raid")
+  d.name.edit:SetMaxLetters(60)
+  d.date = field("Date", 290, -70, 120, "27/12, tomorrow, sat")
+  d.time = field("Time", 424, -70, 120, "20:00 or 8pm")
+
+  local well = UI.Box(d, col.well)
+  well:SetPoint("TOPLEFT", 16, -122)
+  well:SetPoint("BOTTOMRIGHT", -16, 76)
+  local scroll = CreateFrame("ScrollFrame", "CharterEventImportScroll", well, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 8, -8)
+  scroll:SetPoint("BOTTOMRIGHT", -28, 8)
+  local e = CreateFrame("EditBox", nil, scroll)
+  e:SetMultiLine(true)
+  e:SetAutoFocus(false)
+  e:SetMaxLetters(0)
+  e:SetFontObject(ChatFontNormal)
+  UI.Font(e, 11)
+  e:SetWidth(470)
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  scroll:SetScrollChild(e)
+  well:EnableMouse(true)
+  well:SetScript("OnMouseDown", function() e:SetFocus() end)
+  d.paste = e
+  d.pasteHint = UI.Text(well, 12, col.muted)
+  d.pasteHint:SetPoint("CENTER")
+  d.pasteHint:SetText("Paste the Raid-Helper JSON here")
+
+  d.status = UI.Text(d, 12, col.soft)
+  d.status:SetPoint("BOTTOMLEFT", 16, 50)
+  d.status:SetPoint("RIGHT", -16, 0)
+  d.status:SetJustifyH("LEFT")
+  d.status:SetWordWrap(false)
+
+  -- read the paste as soon as it lands, and fill in what the JSON knows
+  e:SetScript("OnTextChanged", function(self, user)
+    local text = self:GetText()
+    d.pasteHint:SetShown(text == "")
+    d.parsed = nil
+    if text == "" then d.status:SetText("") return end
+    local ev, err = C:ParseRaidHelper(text)
+    if not ev then
+      d.status:SetText("|cffff9a8a" .. err .. "|r")
+      return
+    end
+    d.parsed = ev
+    local old = C:Events()[ev.id]
+    local nTeams = ev.teams and #ev.teams or 0
+    d.status:SetText(GOOD .. "Found " .. #ev.slots .. " players" .. (nTeams > 0 and (" in " .. nTeams .. " teams") or "")
+      .. ".|r" .. (old and (MUTED .. " Updates \"" .. (old.title ~= "" and old.title or "Raid") .. "\".|r") or ""))
+    local t = ev.t or (old and old.t)
+    if d.name.edit:GetText() == "" then d.name.edit:SetText(ev.title or (old and old.title) or "") end
+    if t and t > 0 and d.date.edit:GetText() == "" then
+      d.date.edit:SetText(date("%d/%m/%Y", t))
+      d.time.edit:SetText(date("%H:%M", t))
+    end
+  end)
+
+  d.save = UI.Button(d, "Import", 100, 26, "primary")
+  d.save:SetPoint("BOTTOMRIGHT", -16, 14)
+  d.cancel = UI.Button(d, "Cancel", 90, 26)
+  d.cancel:SetPoint("RIGHT", d.save, "LEFT", -8, 0)
+  d.cancel:SetScript("OnClick", function() d:Hide() end)
+  d.save:SetScript("OnClick", function()
+    local ev = d.parsed
+    if not ev then
+      d.status:SetText("|cffff9a8aPaste Raid-Helper's JSON first.|r")
+      return
+    end
+    local t, err = C.ParseWhen(d.date.edit:GetText(), d.time.edit:GetText())
+    if not t then
+      d.status:SetText("|cffff9a8a" .. err .. "|r")
+      return
+    end
+    ev.t = t
+    ev.title = C.Clean(d.name.edit:GetText(), 60)
+    if ev.title == "" then ev.title = "Raid" end
+    C:SaveEvent(ev)
+    state.selected = ev.id
+    d:Hide()
+    local found = 0
+    for _, s in ipairs(ev.slots) do if s.c ~= "" then found = found + 1 end end
+    C:Print("Imported " .. ev.title .. " (" .. C.EventWhen(t) .. ") with " .. #ev.slots .. " players; "
+      .. found .. " found in the guild. Sent to guildmates running Charter.")
+    if C.ShowTab then C:ShowTab("calendar") end
+  end)
+  tinsert(UISpecialFrames, "CharterEventImport")
+  _G.CharterEventImport = d
+  return d
+end
+
+function C:ShowEventImport()
+  dialog = dialog or buildDialog()
+  dialog.parsed = nil
+  dialog.name.edit:SetText("")
+  dialog.date.edit:SetText("")
+  dialog.time.edit:SetText("")
+  dialog.paste:SetText("")
+  dialog.status:SetText("")
+  dialog:Show()
+  dialog.paste:SetFocus()
+end
+
+-- Officer actions ---------------------------------------------------------------------------
+
+local function editTime(ev)
+  local t = ev.t or 0
+  UI.Prompt("Change the raid", {
+    { label = "Title", value = ev.title or "", max = 60 },
+    { label = "Date", value = t > 0 and date("%d/%m/%Y", t) or "", placeholder = "27/12, tomorrow, sat" },
+    { label = "Time (your local time)", value = t > 0 and date("%H:%M", t) or "", placeholder = "20:00 or 8pm" },
+  }, function(v)
+    local nt, err = C.ParseWhen(v[2], v[3])
+    if not nt then C:Print(err) return end
+    local copy = {}
+    for k, val in pairs(ev) do copy[k] = val end
+    copy.t = nt
+    copy.title = C.Clean(v[1], 60)
+    if copy.title == "" then copy.title = "Raid" end
+    C:SaveEvent(copy)
+  end)
+end
+
+local function linkPrompt(slot)
+  UI.Prompt("Who is " .. slot.raw .. "?", {
+    { label = "Character name in the guild", value = "", placeholder = "First Surname", max = 40 },
+  }, function(v)
+    local rec = C:FindByName(v[1] or "")
+    if not rec then
+      C:Print("No guild member called \"" .. (v[1] or "") .. "\".")
+      return
+    end
+    C:LinkSignup(slot, rec)
+    C:Print(slot.raw .. " is now " .. C.DisplayName(rec.name) .. ", in this raid and later imports.")
+  end, "Charter remembers this for their Discord account, so future imports find them too.")
+end
+
+-- Build --------------------------------------------------------------------------------------
+
+local function build(p)
+  page = p
+
+  local head = UI.Text(p, 11, col.gold)
+  head:SetPoint("TOPLEFT", LIST_X, -18)
+  head:SetText("RAIDS")
+
+  p.import = UI.Button(p, "Import", 80, 24, "primary")
+  p.import:SetPoint("TOPRIGHT", p, "TOPLEFT", LIST_X + LIST_W, -12)
+  p.import.tip = "Officers: paste Raid-Helper's JSON to add or update a raid."
+  p.import:SetScript("OnClick", function() C:ShowEventImport() end)
+
+  p.list = CreateFrame("Frame", nil, p)
+  p.list:SetPoint("TOPLEFT", LIST_X, -44)
+  p.list:SetPoint("BOTTOMLEFT", LIST_X, 16)
+  p.list:SetWidth(LIST_W)
+  p.list:SetClipsChildren(true)
+
+  p.listEmpty = UI.Text(p.list, 12, col.muted)
+  p.listEmpty:SetPoint("TOPLEFT", 4, -6)
+  p.listEmpty:SetWidth(LIST_W - 8)
+  p.listEmpty:SetWordWrap(true)
+  p.listEmpty:SetJustifyH("LEFT")
+
+  -- the chosen raid
+  local d = UI.Box(p, col.well, col.border)
+  d:SetPoint("TOPLEFT", AREA_X, -12)
+  d:SetPoint("BOTTOMRIGHT", -16, 16)
+  p.detail = d
+  d.title = UI.Text(d, 16)
+  d.title:SetPoint("TOPLEFT", 16, -14)
+  d.title:SetJustifyH("LEFT")
+  d.title:SetWordWrap(false)
+  d.when = UI.Text(d, 12, col.soft)
+  d.when:SetPoint("TOPLEFT", 16, -38)
+  d.when:SetPoint("RIGHT", -16, 0)
+  d.when:SetJustifyH("LEFT")
+  d.when:SetWordWrap(false)
+  d.me = UI.Text(d, 12, col.gold)
+  d.me:SetPoint("TOPLEFT", 16, -58)
+  d.me:SetPoint("RIGHT", -16, 0)
+  d.me:SetJustifyH("LEFT")
+  d.me:SetWordWrap(false)
+  d.counts = UI.Text(d, 11, col.muted)
+  d.counts:SetPoint("TOPLEFT", 16, -78)
+  d.counts:SetPoint("RIGHT", -16, 0)
+  d.counts:SetJustifyH("LEFT")
+  d.counts:SetWordWrap(false)
+
+  d.remove = UI.Button(d, "Remove", 80, 24)
+  d.remove:SetPoint("TOPRIGHT", -14, -12)
+  d.edit = UI.Button(d, "Change time", 104, 24)
+  d.edit:SetPoint("RIGHT", d.remove, "LEFT", -6, 0)
+  d.edit.tip = "Change the title, date or time. Guildmates get the change."
+  d.title:SetPoint("RIGHT", d.edit, "LEFT", -10, 0)
+
+  d.empty = UI.Text(d, 12, col.muted)
+  d.empty:SetPoint("TOPLEFT", 16, -16)
+  d.empty:SetPoint("RIGHT", -16, 0)
+  d.empty:SetJustifyH("LEFT")
+  d.empty:SetWordWrap(true)
+
+  local scroll = CreateFrame("ScrollFrame", "CharterCalendarScroll", d, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 10, -100)
+  scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(200, 10)
+  scroll:SetScrollChild(child)
+  d.scroll, d.child = scroll, child
+end
+
+-- Raid list -----------------------------------------------------------------------------------
+
+local function row(i)
+  local r = rows[i]
+  if r then return r end
+  r = CreateFrame("Button", nil, page.list)
+  r:SetSize(LIST_W, ROW_H - 4)
+  r.bg = r:CreateTexture(nil, "BACKGROUND")
+  r.bg:SetAllPoints()
+  r.mark = r:CreateTexture(nil, "ARTWORK")
+  r.mark:SetPoint("TOPLEFT")
+  r.mark:SetPoint("BOTTOMLEFT")
+  r.mark:SetWidth(3)
+  r.mark:SetColorTexture(col.gold[1], col.gold[2], col.gold[3], 1)
+  r.title = UI.Text(r, 13)
+  r.title:SetPoint("TOPLEFT", 12, -6)
+  r.title:SetJustifyH("LEFT")
+  r.title:SetWordWrap(false)
+  r.left = UI.Text(r, 11, col.muted)
+  r.left:SetPoint("TOPRIGHT", -10, -7)
+  r.left:SetJustifyH("RIGHT")
+  r.title:SetPoint("RIGHT", r.left, "LEFT", -6, 0)
+  r.sub = UI.Text(r, 11, col.soft)
+  r.sub:SetPoint("TOPLEFT", 12, -24)
+  r.sub:SetPoint("RIGHT", -10, 0)
+  r.sub:SetJustifyH("LEFT")
+  r.sub:SetWordWrap(false)
+  function r:Paint()
+    local c = (self.selected or self.hovered) and col.hover or col.panel
+    self.bg:SetColorTexture(c[1], c[2], c[3], self.selected and 1 or (self.hovered and 1 or 0.6))
+    self.mark:SetShown(self.selected)
+  end
+  r:SetScript("OnEnter", function(self) self.hovered = true self:Paint() end)
+  r:SetScript("OnLeave", function(self) self.hovered = false self:Paint() end)
+  r:SetScript("OnClick", function(self)
+    state.selected = self.id
+    C:RefreshCalendarPage()
+  end)
+  rows[i] = r
+  return r
+end
+
+local pastLabel
+
+local function fillList(up, past)
+  local y, i = 0, 0
+  local function add(ev, old)
+    i = i + 1
+    local r = row(i)
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 0, -y)
+    r.id = ev.id
+    r.selected = ev.id == state.selected
+    r.title:SetText((old and MUTED or "") .. (ev.title ~= "" and ev.title or "Raid"))
+    r.left:SetText(old and "" or C.Until(ev.t))
+    local mine = C:MySlot(ev)
+    local place = mine and C.SlotPlace(mine) or ""
+    r.sub:SetText((old and MUTED or "") .. C.EventWhen(ev.t) .. MUTED .. " · " .. #ev.slots .. " players"
+      .. (place ~= "" and (" · |cffe0b252You: " .. place .. "|r") or ""))
+    r:Paint()
+    r:Show()
+    y = y + ROW_H
+  end
+  for _, ev in ipairs(up) do add(ev, false) end
+  if #past > 0 then
+    if not pastLabel then
+      pastLabel = UI.Text(page.list, 11, col.gold)
+    end
+    pastLabel:ClearAllPoints()
+    pastLabel:SetPoint("TOPLEFT", 4, -(y + 8))
+    pastLabel:SetText("EARLIER")
+    pastLabel:Show()
+    y = y + 30
+    for _, ev in ipairs(past) do add(ev, true) end
+  elseif pastLabel then
+    pastLabel:Hide()
+  end
+  for j = i + 1, #rows do rows[j]:Hide() end
+end
+
+-- Groups ------------------------------------------------------------------------------------
+
+local function line(i)
+  local l = lines[i]
+  if l then return l end
+  local child = page.detail.child
+  l = CreateFrame("Button", nil, child)
+  l:SetHeight(LINE_H)
+  l:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  l.hl = l:CreateTexture(nil, "BACKGROUND")
+  l.hl:SetAllPoints()
+  l.hl:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1)
+  l.hl:Hide()
+  l.dot = l:CreateTexture(nil, "ARTWORK")
+  l.dot:SetSize(6, 6)
+  l.dot:SetPoint("LEFT", 5, 0)
+  l.dot:SetTexture("Interface\\Buttons\\WHITE8x8")
+  l.text = UI.Text(l, 12)
+  l.text:SetPoint("LEFT", 15, 0)
+  l.text:SetPoint("RIGHT", -2, 0)
+  l.text:SetJustifyH("LEFT")
+  l.text:SetWordWrap(false)
+  l:SetScript("OnEnter", function(self)
+    self.hl:Show()
+    local s, rec = self.slot, self.rec
+    if not s then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if rec then
+      local r, gg, b = C.ClassColor(rec.class)
+      GameTooltip:AddLine(C.DisplayName(rec.name), r, gg, b)
+    else
+      GameTooltip:AddLine(C.SignupDisplayName(s), 1, 1, 1)
+    end
+    GameTooltip:AddLine("Raid-Helper: " .. s.raw, 0.75, 0.75, 0.75)
+    local what = ((s.spec ~= "" and (s.spec .. " ") or "") .. (C.ClassName(s.cls ~= "" and s.cls or nil)))
+    if C.ROLE_LABEL[s.role] then what = what .. " · " .. C.ROLE_LABEL[s.role] end
+    if what ~= "" then GameTooltip:AddLine(what, 0.8, 0.8, 0.8) end
+    if s.note ~= "" then GameTooltip:AddLine("Note: " .. s.note, 0.88, 0.70, 0.32, true) end
+    if rec then
+      local online = rec.online and rec or C:PlayerOnlineChar(rec)
+      if online then
+        GameTooltip:AddLine("Online" .. (online ~= rec and (" as " .. C.DisplayName(online.name)) or "")
+          .. ((online.zone and online.zone ~= "") and (" · " .. online.zone) or ""), 0.5, 0.82, 0.55)
+      else
+        GameTooltip:AddLine("Offline", 0.55, 0.58, 0.63)
+      end
+      GameTooltip:AddLine("Click to whisper. Right-click for more.", 0.55, 0.58, 0.63)
+    else
+      GameTooltip:AddLine("Not found in the guild.", 1, 0.6, 0.54)
+      if C:IAmOfficer() then GameTooltip:AddLine("Right-click to say which character this is.", 0.55, 0.58, 0.63) end
+    end
+    GameTooltip:Show()
+  end)
+  l:SetScript("OnLeave", function(self)
+    self.hl:Hide()
+    GameTooltip:Hide()
+  end)
+  l:SetScript("OnClick", function(self, button)
+    local s, rec = self.slot, self.rec
+    if not s then return end
+    if button == "RightButton" then
+      if rec then
+        C:ShowNameMenu(self, rec, rec.name)
+      elseif C:IAmOfficer() then
+        linkPrompt(s)
+      end
+      return
+    end
+    if rec and not C:IsMine(rec) then
+      local target = rec.online and rec or C:PlayerOnlineChar(rec) or rec
+      local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+      if send then send(target.name) end
+    end
+  end)
+  lines[i] = l
+  return l
+end
+
+local function label(pool, i, size, color)
+  local t = pool[i]
+  if not t then
+    t = UI.Text(page.detail.child, size, color)
+    t:SetJustifyH("LEFT")
+    pool[i] = t
+  end
+  return t
+end
+
+-- Sections: one per team (groups inside), or by role when there are no groups.
+local function sections(ev)
+  local out, byKey = {}, {}
+  local function group(secName, key, title, order)
+    local sec = byKey[secName]
+    if not sec then
+      sec = { name = secName, groups = {}, gByKey = {} }
+      byKey[secName] = sec
+      out[#out + 1] = sec
+    end
+    local gp = sec.gByKey[key]
+    if not gp then
+      gp = { title = title, order = order, slots = {} }
+      sec.gByKey[key] = gp
+      sec.groups[#sec.groups + 1] = gp
+    end
+    return gp
+  end
+  local ROLE_ORDER = { T = 1, H = 2, M = 3, R = 4 }
+  for _, s in ipairs(ev.slots) do
+    local gp
+    if s.st ~= "" then
+      gp = group("Not in the raid yet", s.st, s.st, 10)
+    elseif s.grp then
+      gp = group(s.team or "", s.grp, "Group " .. s.grp, s.grp)
+    else
+      gp = group("Sign-ups", s.role ~= "" and s.role or "?", C.ROLE_LABEL[s.role] or "Other", ROLE_ORDER[s.role] or 9)
+    end
+    gp.slots[#gp.slots + 1] = s
+  end
+  for _, sec in ipairs(out) do
+    table.sort(sec.groups, function(a, b) return a.order < b.order end)
+  end
+  -- teams in name order (Team A, Team B), then the rest
+  table.sort(out, function(a, b)
+    local ra = (a.name == "Not in the raid yet") and 3 or (a.name == "" and 2 or 1)
+    local rb = (b.name == "Not in the raid yet") and 3 or (b.name == "" and 2 or 1)
+    if ra ~= rb then return ra < rb end
+    return a.name < b.name
+  end)
+  return out
+end
+
+local function fillGroups(ev)
+  local d = page.detail
+  local width = d.scroll:GetWidth()
+  if not width or width < 100 then width = 560 end
+  d.child:SetWidth(width)
+  local perRow = math.max(1, math.floor(width / GROUP_W_MIN))
+  local gw = math.floor(width / perRow)
+  local y = 0
+  local nl, ng, nt = 0, 0, 0
+  for _, sec in ipairs(sections(ev)) do
+    if sec.name ~= "" then
+      nt = nt + 1
+      local t = label(teamLabels, nt, 13, col.gold)
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", 4, -y)
+      t:SetText(sec.name)
+      t:Show()
+      y = y + 22
+    end
+    local rowTop, rowH = y, 0
+    for gi, gp in ipairs(sec.groups) do
+      local colIdx = (gi - 1) % perRow
+      if colIdx == 0 and gi > 1 then
+        rowTop = rowTop + rowH + 10
+        rowH = 0
+      end
+      local x = colIdx * gw
+      ng = ng + 1
+      local gl = label(groupLabels, ng, 11, col.muted)
+      gl:ClearAllPoints()
+      gl:SetPoint("TOPLEFT", x + 4, -rowTop)
+      gl:SetText(gp.title)
+      gl:Show()
+      local ly = rowTop + 16
+      for _, s in ipairs(gp.slots) do
+        nl = nl + 1
+        local l = line(nl)
+        local rec = C:ResolveSignup(s)
+        l.slot, l.rec = s, rec
+        l:ClearAllPoints()
+        l:SetPoint("TOPLEFT", x, -ly)
+        l:SetWidth(gw - 8)
+        local name, hex
+        if rec then
+          name = C.DisplayName(rec.name)
+          hex = C.ClassHex(rec.class)
+        else
+          name = C.SignupDisplayName(s)
+          hex = (s.cls ~= "" and C.ClassHex(s.cls)) or "ffc9ccd3"
+        end
+        local online = rec and (rec.online or C:PlayerOnlineChar(rec))
+        local dc = rec and (online and col.good or col.border) or col.bad
+        l.dot:SetVertexColor(dc[1], dc[2], dc[3], 1)
+        local mine = rec and C:IsMine(rec)
+        l.text:SetText((mine and GOLD or ("|c" .. hex)) .. name .. "|r" .. (rec and "" or (MUTED .. " ?|r"))
+          .. (s.note ~= "" and (MUTED .. " *|r") or ""))
+        l.text:SetAlpha(rec and 1 or 0.8)
+        l:Show()
+        ly = ly + LINE_H
+      end
+      rowH = math.max(rowH, ly - rowTop)
+    end
+    y = rowTop + rowH + 16
+  end
+  for i = nl + 1, #lines do lines[i]:Hide() end
+  for i = ng + 1, #groupLabels do groupLabels[i]:Hide() end
+  for i = nt + 1, #teamLabels do teamLabels[i]:Hide() end
+  d.child:SetHeight(math.max(10, y))
+end
+
+-- Refresh -------------------------------------------------------------------------------------
+
+function C:RefreshCalendarPage()
+  if not page then return end
+  local officer = self:IAmOfficer()
+  page.import:SetShown(officer)
+  local up, past = self:SortedEvents()
+  local all = {}
+  for _, ev in ipairs(up) do all[#all + 1] = ev end
+  for _, ev in ipairs(past) do all[#all + 1] = ev end
+  local events = self:Events()
+  if not (state.selected and events[state.selected]) then state.selected = all[1] and all[1].id or nil end
+  fillList(up, past)
+  page.listEmpty:SetShown(#all == 0)
+  page.listEmpty:SetText(officer
+    and "No raids yet. Click Import and paste the JSON from Raid-Helper's comp tool."
+    or "No raids yet. When an officer imports one from Raid-Helper, it shows up here.")
+
+  local d = page.detail
+  local ev = state.selected and events[state.selected]
+  for _, part in ipairs({ d.title, d.when, d.me, d.counts, d.scroll }) do part:SetShown(ev ~= nil) end
+  d.edit:SetShown(ev ~= nil and officer)
+  d.remove:SetShown(ev ~= nil and officer)
+  d.empty:SetShown(ev == nil)
+  if not ev then
+    d.empty:SetText("Raids from Raid-Helper show here with their teams and groups.")
+    return
+  end
+  d.title:SetText(ev.title ~= "" and ev.title or "Raid")
+  d.when:SetText(C.EventWhen(ev.t, true) .. MUTED .. " (your time) · " .. C.Until(ev.t)
+    .. ((ev.by and ev.by ~= "") and (" · from " .. C.DisplayName(ev.by)) or "") .. " · updated " .. C.Ago(ev.updated) .. "|r")
+  local mine = self:MySlot(ev)
+  d.me:SetText(mine and ("You're in " .. C.SlotPlace(mine) .. (mine.spec ~= "" and (" as " .. mine.spec) or "") .. ".")
+    or (MUTED .. "You're not in this raid.|r"))
+
+  local roles, found, online = { T = 0, H = 0, M = 0, R = 0 }, 0, 0
+  local inRaid = 0
+  for _, s in ipairs(ev.slots) do
+    if s.st == "" then
+      inRaid = inRaid + 1
+      if roles[s.role] then roles[s.role] = roles[s.role] + 1 end
+    end
+    local rec = self:ResolveSignup(s)
+    if rec then
+      found = found + 1
+      if rec.online or self:PlayerOnlineChar(rec) then online = online + 1 end
+    end
+  end
+  local missing = #ev.slots - found
+  d.counts:SetText(inRaid .. " players · " .. roles.T .. " tanks · " .. roles.H .. " healers · " .. roles.M .. " melee · "
+    .. roles.R .. " ranged · " .. online .. " online now"
+    .. (missing > 0 and (" · |cffff9a8a" .. missing .. " not found in the guild|r") or ""))
+
+  d.edit:SetScript("OnClick", function() editTime(ev) end)
+  d.remove.text:SetText("Remove")
+  d.remove.armed = nil
+  d.remove.tip = "Remove this raid for everyone. Click twice."
+  d.remove:SetScript("OnClick", function(self)
+    if not self.armed then
+      self.armed = true
+      self.text:SetText("Sure?")
+      C_Timer.After(3, function()
+        if self.armed then self.armed = nil self.text:SetText("Remove") end
+      end)
+      return
+    end
+    self.armed = nil
+    C:RemoveEvent(ev.id)
+  end)
+  fillGroups(ev)
+end
+
+C:RegisterPage("calendar", build, function() C:RefreshCalendarPage() end)
+C:Listen("EVENTS_UPDATED", function()
+  if page and page:IsVisible() then
+    local ok, err = pcall(C.RefreshCalendarPage, C)
+    if not ok then C:ReportError("refreshing the calendar", err) end
+  end
+end)

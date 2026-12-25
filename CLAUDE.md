@@ -10,13 +10,13 @@ synced between guildmates over the guild addon channel. Beta.
 - `Charter.toc`, `Core.lua` (CharterDB, events, slash), `Util.lua` (names,
   time, text, secret values), `Roster.lua` (scan, diff, log, event-log
   backfill), `Comm.lua` (paced send queue, split/join), `Sync.lua` (shared
-  fields, digest/push, permissions, officer log sync), `Professions.lua` (own professions, Profession Master import),
+  fields, digest/push, permissions, officer log sync), `Professions.lua` (own professions, Profession Master import), `Events.lua` (Raid-Helper import, raid sync),
   `LFG.lua`, `Probe.lua` (`/charter probe`), `UI.lua`, `UIRoster.lua`
   (roster, member card, prompts), `UILog.lua`, `UISettings.lua`,
   `GuildHooks.lua` (game guild window tooltip, right-click menu, button),
   `GuildActions.lua` (invite/promote/demote/remove, MOTD, guild info,
   replacing the game's guild window, key binding), `UIChat.lua`,
-  `UIOverview.lua` (Overview tab: stats, ranks, classes, levels, guild info), `UIProfessions.lua` (Professions tab), `Bindings.xml`.
+  `UIOverview.lua` (Overview tab: stats, ranks, classes, levels, guild info), `UIProfessions.lua` (Professions tab), `UICalendar.lua` (Calendar tab, import dialog), `Bindings.xml`.
 - `Charter-summary.md` — design notes, Forever findings, open assumptions and
   a per-version change log. **Read it before touching roster, sync or name
   handling**, and add a `Changes` entry for every version.
@@ -26,7 +26,8 @@ synced between guildmates over the guild addon channel. Beta.
   windowScale, syncEnabled, replaceGuild (false), debug. (rosterChat is
   unused since the 0.3.1 layout: chat always fills the Roster page's left side.)
 - `guilds[guildKey]`: members[guid], former[guid], log, baselined, lastScan,
-  guildRec (shared guild settings, e.g. officerRanks).
+  guildRec (shared guild settings, e.g. officerRanks), events, eventsGone,
+  rhLinks (Raid-Helper user id -> member guid).
 - `privateNotes[guid]` (never shared), `window` (position, height).
 - `myChars[guid]` (characters on this account), `accountMain[guildKey]`,
   `probe` (last `/charter probe` report).
@@ -54,7 +55,9 @@ synced between guildmates over the guild addon channel. Beta.
   so one broken part can't blank a tab.
 - Manual join dates always beat automatic ones; between automatic dates the
   earlier wins; otherwise the newest edit wins.
-- No libraries for now. Events (Raid-Helper import) are deferred.
+- No libraries for now.
+- Raids (Raid-Helper import) are only accepted from officers; one officer
+  pastes, Charter syncs. Raid times are stored as epoch, shown in local time.
 - When something about Forever's API is uncertain, add it to
   `/charter probe` and ask me to test rather than guessing.
 
