@@ -14,7 +14,7 @@ local GROUP_W_MIN = 132
 local GOLD, MUTED, GOOD = "|cffe0b252", "|cff8d93a0", "|cff7fd18b"
 
 local page
-local state = { selected = nil, missing = false }
+local state = { selected = nil, missing = false, tab = {} }   -- tab[raid id] = team name or "\1all"
 local rows, lines = {}, {}
 
 -- Import dialog --------------------------------------------------------------------------
@@ -286,6 +286,7 @@ local function build(p)
 
   local scroll = CreateFrame("ScrollFrame", "CharterCalendarScroll", d, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 10, -90)
+  d.scrollTop = scroll
   scroll:SetPoint("BOTTOMRIGHT", -30, 10)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(200, 10)
@@ -379,6 +380,8 @@ end
 -- onto a player to swap them.
 
 local zones = {}
+local teamTabs = {}   -- the team tab buttons above the groups
+local ALL = "\1all"
 local current        -- the raid on screen
 local drag           -- { slot, line } while an officer drags someone
 local ghost
@@ -417,6 +420,7 @@ local function zoneUnderMouse()
   end
 end
 
+local endDrag
 local function buildGhost()
   ghost = UI.Box(UIParent, col.bg, col.gold)
   ghost:SetFrameStrata("TOOLTIP")
@@ -437,10 +441,23 @@ local function buildGhost()
     for _, l in ipairs(lines) do
       if l:IsShown() then l.hl:SetShown(l == over or l == drag.line) end
     end
+    -- hold over a team's tab to open it, then drop into one of its groups
+    local tabOver
+    for _, b in ipairs(teamTabs) do
+      if b:IsShown() and b:IsMouseOver() then tabOver = b end
+    end
+    if tabOver ~= self.tabOver then
+      self.tabOver, self.tabSince = tabOver, GetTime()
+    elseif tabOver and current and GetTime() - self.tabSince > 0.45 and state.tab[current.id] ~= tabOver.key then
+      state.tab[current.id] = tabOver.key
+      C:RefreshCalendarPage()
+    end
+    -- the button that started the drag may have been redrawn: watch the mouse
+    if not IsMouseButtonDown("LeftButton") then endDrag() end
   end)
 end
 
-local function endDrag()
+function endDrag()
   if not drag then return end
   local d = drag
   drag = nil
@@ -836,7 +853,11 @@ local function fillGroups(ev)
     l:Show()
   end
 
+  local tab = state.tab[ev.id]
   for _, sec in ipairs(sections(ev, officer)) do
+    if sec.isTeam and tab and tab ~= ALL and sec.name ~= tab then
+      -- another team's tab: not drawn
+    else
     nc = nc + 1
     local c = card(nc)
     c:ClearAllPoints()
@@ -995,6 +1016,7 @@ local function fillGroups(ev)
     c:SetHeight(bottom - y + 8)
     c:Show()
     y = bottom + 8 + 14
+    end
   end
   for i = nl + 1, #lines do lines[i]:Hide() end
   for i = nz + 1, #zones do zones[i]:Hide() end
@@ -1092,7 +1114,8 @@ local function drawPoster(ev)
 
   local title = ptext(26, col.gold)
   title:SetPoint("TOPLEFT", P, -y)
-  title:SetText(ev.title ~= "" and ev.title or "Raid")
+  local tabNow = state.tab[ev.id]
+  title:SetText((ev.title ~= "" and ev.title or "Raid") .. ((tabNow and tabNow ~= ALL) and ("  ·  " .. tabNow) or ""))
   local guild = ptext(13, col.muted)
   guild:SetPoint("TOPRIGHT", -P, -(y + 4))
   guild:SetJustifyH("RIGHT")
@@ -1106,8 +1129,13 @@ local function drawPoster(ev)
   -- teams side by side
   local secs = sections(ev, false)
   local teams, others = {}, {}
+  local tab = state.tab[ev.id]
   for _, sec in ipairs(secs) do
-    if sec.isTeam then teams[#teams + 1] = sec else others[#others + 1] = sec end
+    if sec.isTeam then
+      if not tab or tab == ALL or sec.name == tab then teams[#teams + 1] = sec end
+    else
+      others[#others + 1] = sec
+    end
   end
   local nT = math.max(1, #teams)
   local colW = math.floor((W - 2 * P - (nT - 1) * GAP) / nT)
@@ -1351,6 +1379,55 @@ function C:RefreshCalendarPage()
     self.armed = nil
     C:RemoveEvent(ev.id)
   end)
+  -- team tabs (2 or more teams)
+  local names, seen = {}, {}
+  for _, team in pairs(ev.groups or {}) do
+    if team ~= "" and not seen[team] then seen[team] = true names[#names + 1] = team end
+  end
+  for _, sl in ipairs(ev.slots) do
+    if sl.team and sl.team ~= "" and not seen[sl.team] then seen[sl.team] = true names[#names + 1] = sl.team end
+  end
+  table.sort(names)
+  if #names >= 2 then
+    local tab = state.tab[ev.id]
+    if not (tab == ALL or seen[tab or ""]) then
+      -- open on your own team, else the first
+      tab = (mine and mine.team and seen[mine.team]) and mine.team or names[1]
+      state.tab[ev.id] = tab
+    end
+    names[#names + 1] = ALL
+    local prev
+    for i, key in ipairs(names) do
+      local b = teamTabs[i]
+      if not b then
+        b = UI.Button(d, "", 90, 24, "chip")
+        b:SetScript("OnClick", function(self)
+          state.tab[current.id] = self.key
+          C:RefreshCalendarPage()
+          d.scroll:SetVerticalScroll(0)
+        end)
+        teamTabs[i] = b
+      end
+      b.key = key
+      local n = 0
+      for _, sl in ipairs(ev.slots) do
+        if sl.st == "" and sl.grp and (key == ALL or sl.team == key) then n = n + 1 end
+      end
+      b.text:SetText((key == ALL and "All teams" or key) .. MUTED .. "  " .. n .. "|r")
+      b:SetWidth(math.ceil(b.text:GetStringWidth()) + 26)
+      b:ClearAllPoints()
+      if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("TOPLEFT", 16, -88) end
+      b.tip = key == ALL and "Every team at once." or ("Show " .. key .. ". While dragging a player, hold over a tab to open that team.")
+      UI.SetActive(b, tab == key)
+      b:Show()
+      prev = b
+    end
+    for i = #names + 1, #teamTabs do teamTabs[i]:Hide() end
+    d.scroll:SetPoint("TOPLEFT", 10, -120)
+  else
+    for _, b in ipairs(teamTabs) do b:Hide() end
+    d.scroll:SetPoint("TOPLEFT", 10, -90)
+  end
   fillGroups(ev)
 end
 
