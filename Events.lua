@@ -5,7 +5,8 @@
 -- to guildmates over the guild addon channel, so only one officer pastes.
 --
 -- Stored in CharterDB.guilds[key]:
---   events[id]     = { id, t, title, by, updated, slots = { slot, ... } }
+--   events[id]     = { id, t, title, by, updated, slots = { slot, ... },
+--                      groups = { [n] = team name or "" } }  (empty groups too)
 --   eventsGone[id] = time it was removed (so an old copy can't bring it back)
 --   rhLinks[discordUserId] = member guid (an officer's "this is who it is")
 -- slot = { u = discord user id, raw = Raid-Helper name, c = character name
@@ -13,7 +14,8 @@
 --          st = status ("" or Bench / Tentative / Late / Absent) }
 --
 -- Wire (scope "ev", GUILD; only accepted from officers):
---   E: E, sender, "ev", id, t, updated, title, by   then one record per slot:
+--   E: E, sender, "ev", id, t, updated, title, by, groups ("1:Team A;2:Team A;..")
+--      then one record per slot:
 --      u, raw, c, cls, spec, role, grp, team, note, st
 --   X: X, sender, "ev", id, updated                 (removed)
 --   Q: Q, sender, "ev", newest updated the sender has (asks officers for raids)
@@ -89,8 +91,9 @@ local function unescape(s)
 end
 
 local function str(obj, key)
+  -- an empty value first: the pattern below would run on into the next field
+  if obj:find('"' .. key .. '"%s*:%s*""') then return "" end
   local v = obj:match('"' .. key .. '"%s*:%s*"(.-[^\\])"')
-  if not v and obj:find('"' .. key .. '"%s*:%s*""') then v = "" end
   return v and unescape(v) or nil
 end
 
@@ -255,7 +258,16 @@ function C:ParseRaidHelper(text)
   local t = num(top, "startTime") or num(top, "date")
   if t and t > 1e11 then t = math.floor(t / 1000) end   -- milliseconds
   local id = top:match('"id"%s*:%s*"?(%d+)') or tostring(C.Hash(text))
-  return { id = id, t = t, title = title and C.Clean(title, 60) or nil, slots = slots, teams = teams }
+  local groups
+  local nGroups = #groupTeam > 0 and #groupTeam or num(top, "groupCount")
+  for _, sl in ipairs(slots) do
+    if sl.grp then nGroups = math.max(nGroups or 0, sl.grp) end
+  end
+  if nGroups and nGroups > 0 then
+    groups = {}
+    for i = 1, math.min(nGroups, 40) do groups[i] = groupTeam[i] or "" end
+  end
+  return { id = id, t = t, title = title and C.Clean(title, 60) or nil, slots = slots, teams = teams, groups = groups }
 end
 
 -- Matching ------------------------------------------------------------------------------
@@ -320,7 +332,7 @@ local lastSent = {}   -- [id] = GetTime() we last sent it
 function C:SendEvent(ev)
   local c = C.Clean
   local body = table.concat({ "E", C.ShortGuid(UnitGUID("player")), "ev", ev.id, tostring(ev.t or 0),
-    tostring(ev.updated or 0), c(ev.title, 60), c(ev.by, 40) }, F)
+    tostring(ev.updated or 0), c(ev.title, 60), c(ev.by, 40), C.EncodeGroups(ev.groups) }, F)
   for _, s in ipairs(ev.slots) do
     body = body .. R .. table.concat({ c(s.u, 24), c(s.raw, 60), c(s.c, 40), c(s.cls, 12), c(s.spec, 20),
       c(s.role, 1), tostring(s.grp or ""), c(s.team, 30), c(s.note, 40), c(s.st, 12) }, F)
@@ -339,6 +351,10 @@ function C:SaveEvent(ev)
   ev.updated = self.Now()
   self:MatchSlots(ev)
   ev.teams = nil
+  if not ev.groups or not next(ev.groups) then
+    ev.groups = {}
+    for i = 1, 8 do ev.groups[i] = "" end
+  end
   events[ev.id] = ev
   g.eventsGone[ev.id] = nil
   self:SendEvent(ev)
@@ -431,7 +447,8 @@ function C:OnEventMessage(kind, h, parts, senderRec)
   local cur = events[id]
   if cur and (cur.updated or 0) >= updated then return end
   lastSent[id] = GetTime()   -- someone sent it: officers answering a Q skip it
-  local ev = { id = id, t = t, updated = updated, title = h[7] or "", by = h[8] or "", slots = {} }
+  local ev = { id = id, t = t, updated = updated, title = h[7] or "", by = h[8] or "", slots = {},
+    groups = C.DecodeGroups(h[9]) }
   for i = 2, #parts do
     local r = self.Split(parts[i], F)
     if r[2] and r[2] ~= "" then
@@ -532,6 +549,143 @@ function C:MySlot(ev)
     local rec = self:ResolveSignup(s)
     if rec and self:IsMine(rec) then return s, rec end
   end
+end
+
+-- Groups on the wire: "1:Team A;2:Team A;5:Team B" (":" and ";" are taken out of names)
+function C.EncodeGroups(groups)
+  local out = {}
+  for n, team in pairs(groups or {}) do
+    out[#out + 1] = n .. ":" .. C.Clean(team, 30):gsub("[:;]", " ")
+  end
+  table.sort(out, function(a, b) return tonumber(a:match("^%d+")) < tonumber(b:match("^%d+")) end)
+  return table.concat(out, ";")
+end
+
+function C.DecodeGroups(text)
+  if not text or text == "" then return nil end
+  local groups = {}
+  for n, team in text:gmatch("(%d+):([^;]*)") do groups[tonumber(n)] = team end
+  return next(groups) and groups or nil
+end
+
+-- Editing (officers) ------------------------------------------------------------------
+
+local function slotKey(s)
+  if s.u and s.u ~= "" then return s.u end
+  return "n:" .. C.NameKey((s.c ~= "" and s.c) or s.raw or "")
+end
+
+-- Fold a new paste into a raid that already exists. A comp (players with
+-- groups) sets everyone's group; a sign-up list adds the people who aren't
+-- in yet (bench, tentative, late, absent, or simply not placed) and keeps
+-- everyone's spot. Returns how many players were added.
+function C:MergeRaid(old, new)
+  local byKey = {}
+  for _, s in ipairs(old.slots) do byKey[slotKey(s)] = s end
+  local isComp = false
+  for _, s in ipairs(new.slots) do if s.grp then isComp = true break end end
+  local seen, added = {}, 0
+  for _, s in ipairs(new.slots) do
+    local k = slotKey(s)
+    seen[k] = true
+    local o = byKey[k]
+    if o then
+      if isComp then
+        o.grp, o.team, o.st = s.grp, s.team, ""
+      elseif not o.grp then
+        o.st = s.st
+      end
+      for _, f in ipairs({ "cls", "spec", "role", "note" }) do
+        if s[f] and s[f] ~= "" then o[f] = s[f] end
+      end
+      o.raw = s.raw
+      o.paren, o.angle = s.paren, s.angle
+    else
+      old.slots[#old.slots + 1] = s
+      byKey[k] = s
+      added = added + 1
+    end
+  end
+  if isComp then
+    -- placed before but not in this comp: no longer placed
+    for _, s in ipairs(old.slots) do
+      if s.grp and not seen[slotKey(s)] then s.grp, s.team = nil, nil end
+    end
+    if new.groups then old.groups = new.groups end
+  end
+  return added
+end
+
+-- After a change: show it now, send it once the officer stops for a moment.
+local sendToken = {}
+function C:EventChanged(ev)
+  ev.updated = self.Now()
+  self:Fire("EVENTS_UPDATED")
+  local token = {}
+  sendToken[ev.id] = token
+  C_Timer.After(3, function()
+    if sendToken[ev.id] ~= token then return end
+    sendToken[ev.id] = nil
+    if self:Events()[ev.id] == ev then self:SendEvent(ev) end
+  end)
+end
+
+local function place(ev, s, grp, st)
+  s.grp = grp
+  s.team = grp and ev.groups and ev.groups[grp] ~= "" and ev.groups[grp] or nil
+  s.st = st or ""
+end
+
+function C:GroupSize(ev, grp)
+  local n = 0
+  for _, s in ipairs(ev.slots) do if s.grp == grp and s.st == "" then n = n + 1 end end
+  return n
+end
+
+-- dest: { grp = n } | { st = "Bench" } | { unplace = true } | { swap = otherSlot }
+-- Returns false and a reason when it can't.
+function C:MoveSlot(ev, s, dest)
+  if not self:IAmOfficer() or s == dest.swap then return false end
+  if dest.swap then
+    local o = dest.swap
+    local g1, st1 = s.grp, s.st
+    place(ev, s, o.grp, o.st)
+    place(ev, o, g1, st1)
+  elseif dest.grp then
+    if s.grp == dest.grp and s.st == "" then return false end
+    if self:GroupSize(ev, dest.grp) >= 5 then
+      return false, "Group " .. dest.grp .. " is full. Drop onto a player to swap."
+    end
+    place(ev, s, dest.grp, "")
+  elseif dest.st then
+    place(ev, s, nil, dest.st)
+  elseif dest.unplace then
+    place(ev, s, nil, "")
+  end
+  self:EventChanged(ev)
+  return true
+end
+
+function C:RemoveFromRaid(ev, s)
+  if not self:IAmOfficer() then return end
+  for i, x in ipairs(ev.slots) do
+    if x == s then table.remove(ev.slots, i) break end
+  end
+  self:EventChanged(ev)
+end
+
+-- Add a guild member by hand (not placed yet). Returns false if already in.
+function C:AddToRaid(ev, rec)
+  if not self:IAmOfficer() then return false end
+  for _, s in ipairs(ev.slots) do
+    if self:ResolveSignup(s) == rec then return false end
+  end
+  ev.slots[#ev.slots + 1] = {
+    u = "", raw = self.DisplayName(rec.name), c = rec.name, cls = rec.class or "",
+    spec = "", role = "", note = "", st = "",
+  }
+  self:EventChanged(ev)
+  return true
 end
 
 function C.SlotPlace(s)

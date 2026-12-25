@@ -169,6 +169,15 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Sync: scope "ev" on GUILD, kinds E (full raid), X (removed), Q (ask). Only
   E/X from officers are accepted; officers answer Q 2-6 s later, skipping a
   raid sent in the last 30 s. eventsGone stops a stale copy coming back.
+- Editing (officers): ev.groups {[n] = team} is kept so empty groups stay
+  drop targets (8 blank groups for a raid made from a sign-up list); sent
+  as h[9] "1:Team A;2:..". MoveSlot: grp (cap 5), st (Bench/Tentative/Late/
+  Absent), unplace, swap. MergeRaid matches by Discord userId (else name):
+  a comp sets groups (and unplaces anyone missing from it), a sign-up list
+  only adds people and updates status of the unplaced. EventChanged sends
+  the whole raid 3 s after the last change.
+- JSON reader: check for an empty value before the general string pattern
+  (the lazy pattern ran into the next field).
 - Cohort (separate raid addon) is being folded into Charter later; its group
   optimiser / attendance ideas would build on this data.
 

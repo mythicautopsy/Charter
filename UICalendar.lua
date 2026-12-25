@@ -15,7 +15,7 @@ local GOLD, MUTED, GOOD = "|cffe0b252", "|cff8d93a0", "|cff7fd18b"
 
 local page
 local state = { selected = nil }
-local rows, lines, groupLabels, teamLabels = {}, {}, {}, {}
+local rows, lines, teamLabels = {}, {}, {}
 
 -- Import dialog --------------------------------------------------------------------------
 
@@ -39,8 +39,8 @@ local function buildDialog()
   hint:SetPoint("RIGHT", -16, 0)
   hint:SetWordWrap(true)
   hint:SetJustifyH("LEFT")
-  hint:SetText("Copy the JSON from Raid-Helper's comp tool (or an event's sign-ups) and paste it below with Ctrl+V (Cmd+V on Mac). "
-    .. "Pasting the same raid again updates it. Times are your local time; guildmates see it in theirs.")
+  hint:SetText("Paste Raid-Helper JSON below with Ctrl+V (Cmd+V on Mac): the comp tool's export for groups, or the event's "
+    .. "sign-ups for bench, tentative and the rest. Pasting into a raid you have adds to it. Times are your local time.")
 
   local function field(label, x, y, w, placeholder)
     local l = UI.Text(d, 11, col.muted)
@@ -96,10 +96,10 @@ local function buildDialog()
       return
     end
     d.parsed = ev
-    local old = C:Events()[ev.id]
+    local old = (d.target and C:Events()[d.target]) or C:Events()[ev.id]
     local nTeams = ev.teams and #ev.teams or 0
     d.status:SetText(GOOD .. "Found " .. #ev.slots .. " players" .. (nTeams > 0 and (" in " .. nTeams .. " teams") or "")
-      .. ".|r" .. (old and (MUTED .. " Updates \"" .. (old.title ~= "" and old.title or "Raid") .. "\".|r") or ""))
+      .. ".|r" .. (old and (MUTED .. " Adds to \"" .. (old.title ~= "" and old.title or "Raid") .. "\"; everyone keeps their spot unless this is a comp.|r") or ""))
     local t = ev.t or (old and old.t)
     if d.name.edit:GetText() == "" then d.name.edit:SetText(ev.title or (old and old.title) or "") end
     if t and t > 0 and d.date.edit:GetText() == "" then
@@ -124,16 +124,27 @@ local function buildDialog()
       d.status:SetText("|cffff9a8a" .. err .. "|r")
       return
     end
-    ev.t = t
-    ev.title = C.Clean(d.name.edit:GetText(), 60)
-    if ev.title == "" then ev.title = "Raid" end
+    local title = C.Clean(d.name.edit:GetText(), 60)
+    if title == "" then title = "Raid" end
+    local old = (d.target and C:Events()[d.target]) or C:Events()[ev.id]
+    local added
+    if old then
+      added = C:MergeRaid(old, ev)
+      ev = old
+    end
+    ev.t, ev.title = t, title
     C:SaveEvent(ev)
     state.selected = ev.id
     d:Hide()
     local found = 0
     for _, s in ipairs(ev.slots) do if s.c ~= "" then found = found + 1 end end
-    C:Print("Imported " .. ev.title .. " (" .. C.EventWhen(t) .. ") with " .. #ev.slots .. " players; "
-      .. found .. " found in the guild. Sent to guildmates running Charter.")
+    if added then
+      C:Print("Updated " .. ev.title .. ": " .. added .. " new player" .. (added == 1 and "" or "s")
+        .. ", " .. #ev.slots .. " in all. Sent to guildmates running Charter.")
+    else
+      C:Print("Imported " .. ev.title .. " (" .. C.EventWhen(t) .. ") with " .. #ev.slots .. " players; "
+        .. found .. " found in the guild. Sent to guildmates running Charter.")
+    end
     if C.ShowTab then C:ShowTab("calendar") end
   end)
   tinsert(UISpecialFrames, "CharterEventImport")
@@ -141,12 +152,16 @@ local function buildDialog()
   return d
 end
 
-function C:ShowEventImport()
+-- target: a raid id to add to (bench and other sign-ups), or nil for a new one
+function C:ShowEventImport(target)
   dialog = dialog or buildDialog()
   dialog.parsed = nil
-  dialog.name.edit:SetText("")
-  dialog.date.edit:SetText("")
-  dialog.time.edit:SetText("")
+  local ev = target and C:Events()[target]
+  dialog.target = ev and target or nil
+  dialog.title:SetText(ev and ("Add sign-ups to " .. (ev.title ~= "" and ev.title or "the raid")) or "Import a raid from Raid-Helper")
+  dialog.name.edit:SetText(ev and ev.title or "")
+  dialog.date.edit:SetText(ev and ev.t and ev.t > 0 and date("%d/%m/%Y", ev.t) or "")
+  dialog.time.edit:SetText(ev and ev.t and ev.t > 0 and date("%H:%M", ev.t) or "")
   dialog.paste:SetText("")
   dialog.status:SetText("")
   dialog:Show()
@@ -229,7 +244,6 @@ local function build(p)
   d.when:SetWordWrap(false)
   d.me = UI.Text(d, 12, col.gold)
   d.me:SetPoint("TOPLEFT", 16, -58)
-  d.me:SetPoint("RIGHT", -16, 0)
   d.me:SetJustifyH("LEFT")
   d.me:SetWordWrap(false)
   d.counts = UI.Text(d, 11, col.muted)
@@ -244,6 +258,13 @@ local function build(p)
   d.edit:SetPoint("RIGHT", d.remove, "LEFT", -6, 0)
   d.edit.tip = "Change the title, date or time. Guildmates get the change."
   d.title:SetPoint("RIGHT", d.edit, "LEFT", -10, 0)
+  d.addPlayer = UI.Button(d, "Add player", 96, 24)
+  d.addPlayer:SetPoint("TOPRIGHT", -14, -52)
+  d.addPlayer.tip = "Add a guild member by name. They start as signed up, not placed; drag them into a group."
+  d.addSignups = UI.Button(d, "Add sign-ups", 104, 24)
+  d.addSignups:SetPoint("RIGHT", d.addPlayer, "LEFT", -6, 0)
+  d.addSignups.tip = "Paste the event's sign-ups from Raid-Helper to bring in bench, tentative, late and absent players. Everyone placed keeps their spot."
+  d.me:SetPoint("RIGHT", d.addSignups, "LEFT", -10, 0)
 
   d.empty = UI.Text(d, 12, col.muted)
   d.empty:SetPoint("TOPLEFT", 16, -16)
@@ -341,6 +362,99 @@ local function fillList(up, past)
 end
 
 -- Groups ------------------------------------------------------------------------------------
+-- The raid is drawn as zones: each group (5 players), then Bench, Not placed
+-- (by role) and the other sign-ups. Officers drag players between zones, or
+-- onto a player to swap them.
+
+local zones = {}
+local current        -- the raid on screen
+local drag           -- { slot, line } while an officer drags someone
+local ghost
+
+local function zone(i)
+  local z = zones[i]
+  if z then return z end
+  z = CreateFrame("Frame", nil, page.detail.child)
+  z.bg = z:CreateTexture(nil, "BACKGROUND")
+  z.bg:SetAllPoints()
+  z.bg:SetColorTexture(col.panel[1], col.panel[2], col.panel[3], 0.55)
+  z.hi = z:CreateTexture(nil, "BORDER")
+  z.hi:SetAllPoints()
+  z.hi:SetColorTexture(col.gold[1], col.gold[2], col.gold[3], 0.16)
+  z.hi:Hide()
+  z.label = UI.Text(z, 11, col.muted)
+  z.label:SetPoint("TOPLEFT", 6, -4)
+  z.label:SetJustifyH("LEFT")
+  z.count = UI.Text(z, 10, col.muted)
+  z.count:SetPoint("TOPRIGHT", -6, -5)
+  z.count:SetJustifyH("RIGHT")
+  zones[i] = z
+  return z
+end
+
+local function lineUnderMouse()
+  for _, l in ipairs(lines) do
+    if l:IsShown() and l ~= (drag and drag.line) and l:IsMouseOver() then return l end
+  end
+end
+
+local function zoneUnderMouse()
+  for _, z in ipairs(zones) do
+    if z:IsShown() and z:IsMouseOver() then return z end
+  end
+end
+
+local function buildGhost()
+  ghost = UI.Box(UIParent, col.bg, col.gold)
+  ghost:SetFrameStrata("TOOLTIP")
+  ghost:SetSize(150, 22)
+  ghost.text = UI.Text(ghost, 12)
+  ghost.text:SetPoint("LEFT", 8, 0)
+  ghost.text:SetPoint("RIGHT", -8, 0)
+  ghost.text:SetJustifyH("LEFT")
+  ghost.text:SetWordWrap(false)
+  ghost:SetScript("OnUpdate", function(self)
+    local x, y = GetCursorPosition()
+    local sc = UIParent:GetEffectiveScale()
+    self:ClearAllPoints()
+    self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / sc + 14, y / sc)
+    local over = lineUnderMouse()
+    local z = not over and zoneUnderMouse()
+    for _, zz in ipairs(zones) do zz.hi:SetShown(zz == z) end
+    for _, l in ipairs(lines) do
+      if l:IsShown() then l.hl:SetShown(l == over or l == drag.line) end
+    end
+  end)
+end
+
+local function endDrag()
+  if not drag then return end
+  local d = drag
+  drag = nil
+  ghost:Hide()
+  for _, z in ipairs(zones) do z.hi:Hide() end
+  for _, l in ipairs(lines) do l.hl:Hide() end
+  d.line.dragEnd = GetTime()
+  if not current then return end
+  local over = lineUnderMouse()
+  local ok, why
+  if over and over.slot then
+    ok, why = C:MoveSlot(current, d.slot, { swap = over.slot })
+  else
+    local z = zoneUnderMouse()
+    if z and z.dest then ok, why = C:MoveSlot(current, d.slot, z.dest) end
+  end
+  if why then C:Print(why) end
+end
+
+local function startDrag(l)
+  if not (current and l.slot and C:IAmOfficer()) then return end
+  if not ghost then buildGhost() end
+  drag = { slot = l.slot, line = l }
+  ghost.text:SetText(l.text:GetText())
+  ghost:Show()
+  GameTooltip:Hide()
+end
 
 local function line(i)
   local l = lines[i]
@@ -348,7 +462,9 @@ local function line(i)
   local child = page.detail.child
   l = CreateFrame("Button", nil, child)
   l:SetHeight(LINE_H)
+  l:SetFrameLevel(child:GetFrameLevel() + 5)
   l:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  l:RegisterForDrag("LeftButton")
   l.hl = l:CreateTexture(nil, "BACKGROUND")
   l.hl:SetAllPoints()
   l.hl:SetColorTexture(col.hover[1], col.hover[2], col.hover[3], 1)
@@ -362,7 +478,10 @@ local function line(i)
   l.text:SetPoint("RIGHT", -2, 0)
   l.text:SetJustifyH("LEFT")
   l.text:SetWordWrap(false)
+  l:SetScript("OnDragStart", startDrag)
+  l:SetScript("OnDragStop", endDrag)
   l:SetScript("OnEnter", function(self)
+    if drag then return end
     self.hl:Show()
     local s, rec = self.slot, self.rec
     if not s then return end
@@ -391,15 +510,24 @@ local function line(i)
       GameTooltip:AddLine("Not found in the guild.", 1, 0.6, 0.54)
       if C:IAmOfficer() then GameTooltip:AddLine("Right-click to say which character this is.", 0.55, 0.58, 0.63) end
     end
+    if C:IAmOfficer() then
+      GameTooltip:AddLine("Drag to move (onto a player to swap). Alt-click to take out of the raid.", 0.55, 0.58, 0.63, true)
+    end
     GameTooltip:Show()
   end)
   l:SetScript("OnLeave", function(self)
-    self.hl:Hide()
+    if not drag then self.hl:Hide() end
     GameTooltip:Hide()
   end)
   l:SetScript("OnClick", function(self, button)
     local s, rec = self.slot, self.rec
-    if not s then return end
+    if not s or drag then return end
+    if self.dragEnd and GetTime() - self.dragEnd < 0.3 then return end
+    if IsAltKeyDown() and C:IAmOfficer() and current then
+      C:RemoveFromRaid(current, s)
+      C:Print((rec and C.DisplayName(rec.name) or s.raw) .. " taken out of the raid.")
+      return
+    end
     if button == "RightButton" then
       if rec then
         C:ShowNameMenu(self, rec, rec.name)
@@ -428,59 +556,106 @@ local function label(pool, i, size, color)
   return t
 end
 
--- Sections: one per team (groups inside), or by role when there are no groups.
-local function sections(ev)
-  local out, byKey = {}, {}
-  local function group(secName, key, title, order)
-    local sec = byKey[secName]
-    if not sec then
-      sec = { name = secName, groups = {}, gByKey = {} }
-      byKey[secName] = sec
-      out[#out + 1] = sec
-    end
-    local gp = sec.gByKey[key]
-    if not gp then
-      gp = { title = title, order = order, slots = {} }
-      sec.gByKey[key] = gp
-      sec.groups[#sec.groups + 1] = gp
-    end
-    return gp
-  end
-  local ROLE_ORDER = { T = 1, H = 2, M = 3, R = 4 }
+local ROLE_ORDER = { "T", "H", "M", "R" }
+local OTHER_ST = { "Tentative", "Late", "Absent" }
+
+-- What to draw: sections of zones. A zone is { title, slots, dest, cap, wide }.
+local function sections(ev, officer)
+  local out = {}
+  -- groups, by team
+  local nums = {}
+  local groups = ev.groups or {}
+  for n in pairs(groups) do nums[#nums + 1] = n end
   for _, s in ipairs(ev.slots) do
-    local gp
-    if s.st ~= "" then
-      gp = group("Not in the raid yet", s.st, s.st, 10)
-    elseif s.grp then
-      gp = group(s.team or "", s.grp, "Group " .. s.grp, s.grp)
-    else
-      gp = group("Sign-ups", s.role ~= "" and s.role or "?", C.ROLE_LABEL[s.role] or "Other", ROLE_ORDER[s.role] or 9)
+    if s.grp and s.st == "" and not groups[s.grp] then
+      groups[s.grp] = s.team or ""
+      nums[#nums + 1] = s.grp
     end
-    gp.slots[#gp.slots + 1] = s
   end
-  for _, sec in ipairs(out) do
-    table.sort(sec.groups, function(a, b) return a.order < b.order end)
+  ev.groups = groups
+  table.sort(nums)
+  local byTeam, teamOrder = {}, {}
+  for _, n in ipairs(nums) do
+    local team = groups[n] or ""
+    if not byTeam[team] then
+      byTeam[team] = { name = team, zones = {} }
+      teamOrder[#teamOrder + 1] = byTeam[team]
+    end
+    local slots = {}
+    for _, s in ipairs(ev.slots) do if s.grp == n and s.st == "" then slots[#slots + 1] = s end end
+    table.insert(byTeam[team].zones, { title = "Group " .. n, slots = slots, dest = { grp = n }, cap = 5 })
   end
-  -- teams in name order (Team A, Team B), then the rest
-  table.sort(out, function(a, b)
-    local ra = (a.name == "Not in the raid yet") and 3 or (a.name == "" and 2 or 1)
-    local rb = (b.name == "Not in the raid yet") and 3 or (b.name == "" and 2 or 1)
-    if ra ~= rb then return ra < rb end
-    return a.name < b.name
-  end)
+  for _, sec in ipairs(teamOrder) do out[#out + 1] = sec end
+
+  local function collect(test)
+    local t = {}
+    for _, s in ipairs(ev.slots) do if test(s) then t[#t + 1] = s end end
+    return t
+  end
+  local bench = collect(function(s) return s.st == "Bench" end)
+  if #bench > 0 or officer then
+    out[#out + 1] = { name = "Bench", zones = { { title = "Bench", slots = bench, dest = { st = "Bench" }, wide = true } } }
+  end
+  local unplaced = collect(function(s) return not s.grp and s.st == "" end)
+  if #unplaced > 0 then
+    local sec = { name = "Signed up, not placed", zones = {} }
+    local rest = {}
+    for _, r in ipairs(ROLE_ORDER) do
+      local t = {}
+      for _, s in ipairs(unplaced) do if s.role == r then t[#t + 1] = s end end
+      if #t > 0 then sec.zones[#sec.zones + 1] = { title = C.ROLE_LABEL[r], slots = t, dest = { unplace = true } } end
+    end
+    for _, s in ipairs(unplaced) do if not C.ROLE_LABEL[s.role] then rest[#rest + 1] = s end end
+    if #rest > 0 then sec.zones[#sec.zones + 1] = { title = "Other", slots = rest, dest = { unplace = true } } end
+    out[#out + 1] = sec
+  end
+  local other = { name = "Can't make it for sure", zones = {} }
+  for _, st in ipairs(OTHER_ST) do
+    local t = collect(function(s) return s.st == st end)
+    if #t > 0 then other.zones[#other.zones + 1] = { title = st, slots = t, dest = { st = st } } end
+  end
+  if #other.zones > 0 then out[#out + 1] = other end
   return out
 end
 
 local function fillGroups(ev)
   local d = page.detail
+  local officer = C:IAmOfficer()
   local width = d.scroll:GetWidth()
   if not width or width < 100 then width = 560 end
   d.child:SetWidth(width)
   local perRow = math.max(1, math.floor(width / GROUP_W_MIN))
   local gw = math.floor(width / perRow)
   local y = 0
-  local nl, ng, nt = 0, 0, 0
-  for _, sec in ipairs(sections(ev)) do
+  local nl, nz, nt = 0, 0, 0
+
+  local function drawSlot(s, x, ly, w)
+    nl = nl + 1
+    local l = line(nl)
+    local rec = C:ResolveSignup(s)
+    l.slot, l.rec = s, rec
+    l:ClearAllPoints()
+    l:SetPoint("TOPLEFT", x, -ly)
+    l:SetWidth(w)
+    local name, hex
+    if rec then
+      name = C.DisplayName(rec.name)
+      hex = C.ClassHex(rec.class)
+    else
+      name = C.SignupDisplayName(s)
+      hex = (s.cls ~= "" and C.ClassHex(s.cls)) or "ffc9ccd3"
+    end
+    local online = rec and (rec.online or C:PlayerOnlineChar(rec))
+    local dc = rec and (online and col.good or col.border) or col.bad
+    l.dot:SetVertexColor(dc[1], dc[2], dc[3], 1)
+    local mine = rec and C:IsMine(rec)
+    l.text:SetText((mine and GOLD or ("|c" .. hex)) .. name .. "|r" .. (rec and "" or (MUTED .. " ?|r"))
+      .. (s.note ~= "" and (MUTED .. " *|r") or ""))
+    l.text:SetAlpha(rec and 1 or 0.8)
+    l:Show()
+  end
+
+  for _, sec in ipairs(sections(ev, officer)) do
     if sec.name ~= "" then
       nt = nt + 1
       local t = label(teamLabels, nt, 13, col.gold)
@@ -490,53 +665,46 @@ local function fillGroups(ev)
       t:Show()
       y = y + 22
     end
-    local rowTop, rowH = y, 0
-    for gi, gp in ipairs(sec.groups) do
-      local colIdx = (gi - 1) % perRow
-      if colIdx == 0 and gi > 1 then
-        rowTop = rowTop + rowH + 10
-        rowH = 0
-      end
-      local x = colIdx * gw
-      ng = ng + 1
-      local gl = label(groupLabels, ng, 11, col.muted)
-      gl:ClearAllPoints()
-      gl:SetPoint("TOPLEFT", x + 4, -rowTop)
-      gl:SetText(gp.title)
-      gl:Show()
-      local ly = rowTop + 16
-      for _, s in ipairs(gp.slots) do
-        nl = nl + 1
-        local l = line(nl)
-        local rec = C:ResolveSignup(s)
-        l.slot, l.rec = s, rec
-        l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", x, -ly)
-        l:SetWidth(gw - 8)
-        local name, hex
-        if rec then
-          name = C.DisplayName(rec.name)
-          hex = C.ClassHex(rec.class)
-        else
-          name = C.SignupDisplayName(s)
-          hex = (s.cls ~= "" and C.ClassHex(s.cls)) or "ffc9ccd3"
+    local rowTop, rowH, colIdx = y, 0, 0
+    for _, zd in ipairs(sec.zones) do
+      nz = nz + 1
+      local z = zone(nz)
+      z.dest = zd.dest
+      z.label:SetText(zd.title)
+      z.count:SetText(zd.cap and (#zd.slots .. "/" .. zd.cap) or #zd.slots)
+      z:ClearAllPoints()
+      if zd.wide then
+        -- a full-width zone; players fill it left to right
+        if colIdx > 0 then rowTop, colIdx = rowTop + rowH + 8, 0 end
+        local rowsN = math.max(1, math.ceil(#zd.slots / perRow))
+        local h = 20 + rowsN * LINE_H + 4
+        z:SetPoint("TOPLEFT", 0, -rowTop)
+        z:SetSize(width - 4, h)
+        for i, s in ipairs(zd.slots) do
+          local c = (i - 1) % perRow
+          local r = math.floor((i - 1) / perRow)
+          drawSlot(s, c * gw + 2, rowTop + 20 + r * LINE_H, gw - 8)
         end
-        local online = rec and (rec.online or C:PlayerOnlineChar(rec))
-        local dc = rec and (online and col.good or col.border) or col.bad
-        l.dot:SetVertexColor(dc[1], dc[2], dc[3], 1)
-        local mine = rec and C:IsMine(rec)
-        l.text:SetText((mine and GOLD or ("|c" .. hex)) .. name .. "|r" .. (rec and "" or (MUTED .. " ?|r"))
-          .. (s.note ~= "" and (MUTED .. " *|r") or ""))
-        l.text:SetAlpha(rec and 1 or 0.8)
-        l:Show()
-        ly = ly + LINE_H
+        z:Show()
+        rowTop, rowH = rowTop + h + 8, 0
+      else
+        if colIdx >= perRow then rowTop, rowH, colIdx = rowTop + rowH + 8, 0, 0 end
+        local x = colIdx * gw
+        local h = 20 + math.max(zd.cap or #zd.slots, #zd.slots, 1) * LINE_H + 4
+        z:SetPoint("TOPLEFT", x, -rowTop)
+        z:SetSize(gw - 4, h)
+        for i, s in ipairs(zd.slots) do
+          drawSlot(s, x + 2, rowTop + 20 + (i - 1) * LINE_H, gw - 8)
+        end
+        z:Show()
+        rowH = math.max(rowH, h)
+        colIdx = colIdx + 1
       end
-      rowH = math.max(rowH, ly - rowTop)
     end
-    y = rowTop + rowH + 16
+    y = rowTop + rowH + 14
   end
   for i = nl + 1, #lines do lines[i]:Hide() end
-  for i = ng + 1, #groupLabels do groupLabels[i]:Hide() end
+  for i = nz + 1, #zones do zones[i]:Hide() end
   for i = nt + 1, #teamLabels do teamLabels[i]:Hide() end
   d.child:SetHeight(math.max(10, y))
 end
@@ -562,8 +730,9 @@ function C:RefreshCalendarPage()
   local d = page.detail
   local ev = state.selected and events[state.selected]
   for _, part in ipairs({ d.title, d.when, d.me, d.counts, d.scroll }) do part:SetShown(ev ~= nil) end
-  d.edit:SetShown(ev ~= nil and officer)
-  d.remove:SetShown(ev ~= nil and officer)
+  current = ev
+  for _, b in ipairs({ d.edit, d.remove, d.addPlayer, d.addSignups }) do b:SetShown(ev ~= nil and officer) end
+  if not officer then d.me:SetPoint("RIGHT", d, "RIGHT", -16, 0) end
   d.empty:SetShown(ev == nil)
   if not ev then
     d.empty:SetText("Raids from Raid-Helper show here with their teams and groups.")
@@ -595,6 +764,16 @@ function C:RefreshCalendarPage()
     .. (missing > 0 and (" · |cffff9a8a" .. missing .. " not found in the guild|r") or ""))
 
   d.edit:SetScript("OnClick", function() editTime(ev) end)
+  d.addSignups:SetScript("OnClick", function() C:ShowEventImport(ev.id) end)
+  d.addPlayer:SetScript("OnClick", function()
+    UI.Prompt("Add a player", {
+      { label = "Character name in the guild", value = "", placeholder = "First Surname", max = 40 },
+    }, function(v)
+      local rec = C:FindByName(v[1] or "")
+      if not rec then C:Print("No guild member called \"" .. (v[1] or "") .. "\".") return end
+      if not C:AddToRaid(ev, rec) then C:Print(C.DisplayName(rec.name) .. " is already in this raid.") end
+    end, "They show under \"Signed up, not placed\". Drag them into a group or onto Bench.")
+  end)
   d.remove.text:SetText("Remove")
   d.remove.armed = nil
   d.remove.tip = "Remove this raid for everyone. Click twice."
