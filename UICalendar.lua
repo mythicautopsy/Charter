@@ -777,7 +777,7 @@ local function coloredName(slot)
 end
 
 -- Raid leader, tanks and healing for one team, as three blocks of text.
-local function teamRoles(ev, teamName)
+local function teamRoles(ev, teamName, plain)
   local rl, tanks, ots, heals, free = {}, {}, {}, {}, {}
   for _, s in ipairs(ev.slots) do
     if s.st == "" and s.grp and (s.team or "") == teamName then
@@ -789,7 +789,8 @@ local function teamRoles(ev, teamName)
         heals[#heals + 1] = coloredName(s) .. MUTED .. " > |r"
           .. (s.heals == "raid" and "Raid" or (tk and coloredName(tk) or "?"))
       elseif s.role == "H" then
-        free[#free + 1] = coloredName(s) .. MUTED .. " > ?|r"
+        -- plain (the screenshot): just the name
+        free[#free + 1] = coloredName(s) .. (plain and "" or (MUTED .. " > ?|r"))
       end
     end
   end
@@ -1082,7 +1083,7 @@ local function buildPoster()
   poster:SetScript("OnMouseDown", function(self) self:Hide() end)
   local bg = poster:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
-  bg:SetColorTexture(0.03, 0.035, 0.045, 0.97)
+  bg:SetColorTexture(0.03, 0.035, 0.045, 1)
   poster.card = UI.Box(poster, col.bg, col.gold)
   poster.card:SetPoint("CENTER")
   poster.hint = poster:CreateFontString(nil, "OVERLAY")
@@ -1096,7 +1097,9 @@ local function buildPoster()
     self.waiting = nil
     if event == "SCREENSHOT_SUCCEEDED" then
       C:Print("Screenshot saved in World of Warcraft > _forever_ > Screenshots. Drag it into your Discord raid channel.")
-      C_Timer.After(0.4, function() self:Hide() end)
+      -- shown only now, so it isn't in the picture
+      self.hint:SetText("|cff7fd18bScreenshot saved|r in World of Warcraft > _forever_ > Screenshots. Click anywhere or press Esc to close.")
+      self.hint:Show()
     else
       self.hint:SetText("The screenshot didn't work. Take one yourself (Cmd+Shift+4 on Mac), then click anywhere or press Esc to close.")
       self.hint:Show()
@@ -1109,7 +1112,7 @@ local function drawPoster(ev)
   pool.nt, pool.ni = 0, 0
   local card = poster.card
   local P, GAP = 28, 28
-  local W = math.floor(math.min(UIParent:GetWidth() * 0.94, 1700))
+  local W = 1400   -- laid out at this width, then scaled to the screen
   local y = P
 
   local title = ptext(26, col.gold)
@@ -1162,7 +1165,7 @@ local function drawPoster(ev)
     ty = ty + 32
 
     -- raid leader, tanks, healing
-    local rl, tanks, heals = teamRoles(ev, sec.name)
+    local rl, tanks, heals = teamRoles(ev, sec.name, true)
     for _, row in ipairs({ { "RAID LEADER", rl }, { "TANKS", tanks }, { "HEALING", heals } }) do
       if #row[2] > 0 then
         local lab = ptext(11, col.muted)
@@ -1218,12 +1221,12 @@ local function drawPoster(ev)
       if #zd.slots > 0 then
         local lab = ptext(12, col.gold)
         lab:SetPoint("TOPLEFT", P, -(y + 1))
-        lab:SetText(zd.title == "Bench" and "BENCH" or (sec.name == "Signed up, not placed" and ("NOT PLACED · " .. zd.title:upper()) or zd.title:upper()))
+        lab:SetText(zd.title == "Bench" and "BENCH" or (sec.name == "Signed up, not placed" and ("NOT PLACED") or zd.title:upper()))
         local names = {}
         for _, sl in ipairs(zd.slots) do names[#names + 1] = coloredName(sl) end
         local val = ptext(13, col.text)
-        val:SetPoint("TOPLEFT", P + 190, -y)
-        val:SetWidth(W - 2 * P - 190)
+        val:SetPoint("TOPLEFT", P + 100, -y)
+        val:SetWidth(W - 2 * P - 100)
         val:SetWordWrap(true)
         val:SetSpacing(3)
         val:SetText(table.concat(names, ",  "))
@@ -1240,10 +1243,10 @@ local function drawPoster(ev)
 
   for i = pool.nt + 1, #pool.texts do pool.texts[i]:Hide() end
   for i = pool.ni + 1, #pool.icons do pool.icons[i]:Hide() end
+  -- design at a set width, then scale it to fill the screen
   card:SetSize(W, y)
-  -- shrink to fit a short screen
-  local maxH = UIParent:GetHeight() * 0.94
-  card:SetScale(y > maxH and (maxH / y) or 1)
+  local sc = math.min(UIParent:GetWidth() * 0.96 / W, UIParent:GetHeight() * 0.92 / y, 2)
+  card:SetScale(sc)
 end
 
 -- auto: take the screenshot straight away; otherwise just show the view.
