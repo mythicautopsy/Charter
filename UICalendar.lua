@@ -269,8 +269,8 @@ local function build(p)
   d.edit = UI.Button(d, "Change time", 104, 24)
   d.edit:SetPoint("RIGHT", d.remove, "LEFT", -6, 0)
   d.edit.tip = "Change the title, date or time. Guildmates get the change."
-  d.discord = UI.Button(d, "Copy for Discord", 128, 24)
-  d.discord.tip = "Teams, groups, raid leader, tanks and healing as text to paste in Discord. The time shows in each reader's own time zone."
+  d.discord = UI.Button(d, "Share", 80, 24)
+  d.discord.tip = "Share the raid in Discord: a screenshot of the groups, or text to paste."
   d.addPlayer = UI.Button(d, "Add player", 96, 24)
   d.addPlayer:SetPoint("TOPRIGHT", -14, -42)
   d.addPlayer.tip = "Add a guild member by name. They start as signed up, not placed; drag them into a group."
@@ -1003,6 +1003,252 @@ local function fillGroups(ev)
   d.child:SetHeight(math.max(10, y))
 end
 
+-- Raid poster (a screenshot for Discord) ----------------------------------------------------
+-- A full-screen view of the raid with nothing else on screen, then the game's
+-- own screenshot. Addons can't make image files; the game saves this one in
+-- World of Warcraft/_forever_/Screenshots.
+
+local poster
+local pool = { texts = {}, icons = {}, nt = 0, ni = 0 }
+
+local function ptext(size, color)
+  pool.nt = pool.nt + 1
+  local t = pool.texts[pool.nt]
+  if not t then
+    t = poster.card:CreateFontString(nil, "OVERLAY")
+    pool.texts[pool.nt] = t
+  end
+  UI.Font(t, size)
+  local c = color or col.text
+  t:SetTextColor(c[1], c[2], c[3])
+  t:SetJustifyH("LEFT")
+  t:SetJustifyV("TOP")
+  t:SetWordWrap(false)
+  t:SetWidth(0)
+  t:ClearAllPoints()
+  t:Show()
+  return t
+end
+
+local function picon()
+  pool.ni = pool.ni + 1
+  local x = pool.icons[pool.ni]
+  if not x then
+    x = poster.card:CreateTexture(nil, "OVERLAY")
+    pool.icons[pool.ni] = x
+  end
+  x:SetSize(16, 16)
+  x:ClearAllPoints()
+  x:Show()
+  return x
+end
+
+local function utcOffset()
+  local now = time()
+  local off = (now - time(date("!*t", now))) / 3600
+  if off == 0 then return "UTC" end
+  local h = math.floor(math.abs(off))
+  local m = math.floor((math.abs(off) - h) * 60 + 0.5)
+  return "UTC" .. (off > 0 and "+" or "-") .. h .. (m > 0 and string.format(":%02d", m) or "")
+end
+
+local function buildPoster()
+  poster = CreateFrame("Frame", "CharterRaidPoster", UIParent)
+  poster:SetFrameStrata("FULLSCREEN_DIALOG")
+  poster:SetAllPoints(UIParent)
+  poster:EnableMouse(true)
+  poster:SetScript("OnMouseDown", function(self) self:Hide() end)
+  local bg = poster:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.03, 0.035, 0.045, 0.97)
+  poster.card = UI.Box(poster, col.bg, col.gold)
+  poster.card:SetPoint("CENTER")
+  poster.hint = poster:CreateFontString(nil, "OVERLAY")
+  UI.Font(poster.hint, 12)
+  poster.hint:SetTextColor(col.muted[1], col.muted[2], col.muted[3])
+  poster.hint:SetPoint("BOTTOM", 0, 18)
+  poster:RegisterEvent("SCREENSHOT_SUCCEEDED")
+  poster:RegisterEvent("SCREENSHOT_FAILED")
+  poster:SetScript("OnEvent", function(self, event)
+    if not self.waiting then return end
+    self.waiting = nil
+    if event == "SCREENSHOT_SUCCEEDED" then
+      C:Print("Screenshot saved in World of Warcraft > _forever_ > Screenshots. Drag it into your Discord raid channel.")
+      C_Timer.After(0.4, function() self:Hide() end)
+    else
+      self.hint:SetText("The screenshot didn't work. Take one yourself (Cmd+Shift+4 on Mac), then click anywhere or press Esc to close.")
+      self.hint:Show()
+    end
+  end)
+  tinsert(UISpecialFrames, "CharterRaidPoster")
+end
+
+local function drawPoster(ev)
+  pool.nt, pool.ni = 0, 0
+  local card = poster.card
+  local P, GAP = 28, 28
+  local W = math.floor(math.min(UIParent:GetWidth() * 0.94, 1700))
+  local y = P
+
+  local title = ptext(26, col.gold)
+  title:SetPoint("TOPLEFT", P, -y)
+  title:SetText(ev.title ~= "" and ev.title or "Raid")
+  local guild = ptext(13, col.muted)
+  guild:SetPoint("TOPRIGHT", -P, -(y + 4))
+  guild:SetJustifyH("RIGHT")
+  guild:SetText(((C:GuildKey() or ""):gsub("@.*$", "")))
+  y = y + 34
+  local when = ptext(15, col.soft)
+  when:SetPoint("TOPLEFT", P, -y)
+  when:SetText(C.EventWhen(ev.t, true) .. " (" .. utcOffset() .. ")")
+  y = y + 34
+
+  -- teams side by side
+  local secs = sections(ev, false)
+  local teams, others = {}, {}
+  for _, sec in ipairs(secs) do
+    if sec.isTeam then teams[#teams + 1] = sec else others[#others + 1] = sec end
+  end
+  local nT = math.max(1, #teams)
+  local colW = math.floor((W - 2 * P - (nT - 1) * GAP) / nT)
+  local tallest = 0
+  for ti, sec in ipairs(teams) do
+    local x = P + (ti - 1) * (colW + GAP)
+    local ty = y
+    local name = ptext(19, col.gold)
+    name:SetPoint("TOPLEFT", x, -ty)
+    name:SetText(sec.name ~= "" and sec.name or "Groups")
+    -- role counts
+    local r, n = { T = 0, H = 0, M = 0, R = 0 }, 0
+    for _, zd in ipairs(sec.zones) do
+      for _, sl in ipairs(zd.slots) do
+        n = n + 1
+        if r[sl.role] then r[sl.role] = r[sl.role] + 1 end
+      end
+    end
+    local counts = ptext(13, col.soft)
+    counts:SetPoint("TOPRIGHT", card, "TOPLEFT", x + colW, -(ty + 5))
+    counts:SetJustifyH("RIGHT")
+    counts:SetText(ROLE_ICON.T .. " " .. r.T .. "   " .. ROLE_ICON.H .. " " .. r.H .. "   " .. ROLE_ICON.D .. " "
+      .. (r.M + r.R) .. MUTED .. "   ·   " .. n .. " players|r")
+    ty = ty + 32
+
+    -- raid leader, tanks, healing
+    local rl, tanks, heals = teamRoles(ev, sec.name)
+    for _, row in ipairs({ { "RAID LEADER", rl }, { "TANKS", tanks }, { "HEALING", heals } }) do
+      if #row[2] > 0 then
+        local lab = ptext(11, col.muted)
+        lab:SetPoint("TOPLEFT", x, -(ty + 2))
+        lab:SetText(row[1])
+        local val = ptext(13, col.text)
+        val:SetPoint("TOPLEFT", x + 100, -ty)
+        val:SetWidth(colW - 100)
+        val:SetWordWrap(true)
+        val:SetSpacing(3)
+        val:SetText(table.concat(row[2], row[1] == "HEALING" and ",   " or "      "))
+        ty = ty + math.max(18, math.ceil(val:GetStringHeight())) + 6
+      end
+    end
+    ty = ty + 10
+
+    -- groups in a grid
+    local gcols = math.max(1, math.min(#sec.zones, math.floor(colW / 190)))
+    local gw = math.floor(colW / gcols)
+    local rowTop = ty
+    for gi, zd in ipairs(sec.zones) do
+      local ci = (gi - 1) % gcols
+      if ci == 0 and gi > 1 then rowTop = rowTop + 22 + 5 * 21 + 14 end
+      local gx = x + ci * gw
+      local gh = ptext(12, col.muted)
+      gh:SetPoint("TOPLEFT", gx, -rowTop)
+      gh:SetText(zd.title:upper())
+      for i, sl in ipairs(zd.slots) do
+        local ly = rowTop + 20 + (i - 1) * 21
+        local rec = C:ResolveSignup(sl)
+        local cls = (rec and rec.class) or (sl.cls ~= "" and sl.cls) or nil
+        local ic = picon()
+        ic:SetPoint("TOPLEFT", gx, -(ly + 1))
+        setIcon(ic, cls, sl.spec)
+        local badges = ""
+        for _, t in ipairs({ "RL", "MT", "OT" }) do
+          if C.HasTag(sl, t) then badges = badges .. GOLD .. t .. "|r " end
+        end
+        local nm = ptext(14, col.text)
+        nm:SetPoint("TOPLEFT", gx + 22, -ly)
+        nm:SetWidth(gw - 30)
+        nm:SetText(badges .. coloredName(sl))
+      end
+    end
+    ty = rowTop + 22 + 5 * 21
+    tallest = math.max(tallest, ty)
+  end
+  y = tallest + 20
+
+  -- bench and the rest, one line each
+  for _, sec in ipairs(others) do
+    for _, zd in ipairs(sec.zones) do
+      if #zd.slots > 0 then
+        local lab = ptext(12, col.gold)
+        lab:SetPoint("TOPLEFT", P, -(y + 1))
+        lab:SetText(zd.title == "Bench" and "BENCH" or (sec.name == "Signed up, not placed" and ("NOT PLACED · " .. zd.title:upper()) or zd.title:upper()))
+        local names = {}
+        for _, sl in ipairs(zd.slots) do names[#names + 1] = coloredName(sl) end
+        local val = ptext(13, col.text)
+        val:SetPoint("TOPLEFT", P + 190, -y)
+        val:SetWidth(W - 2 * P - 190)
+        val:SetWordWrap(true)
+        val:SetSpacing(3)
+        val:SetText(table.concat(names, ",  "))
+        y = y + math.max(18, math.ceil(val:GetStringHeight())) + 8
+      end
+    end
+  end
+
+  local foot = ptext(11, col.muted)
+  foot:SetPoint("TOPRIGHT", -P, -(y + 6))
+  foot:SetJustifyH("RIGHT")
+  foot:SetText("Made with Charter")
+  y = y + 24 + P
+
+  for i = pool.nt + 1, #pool.texts do pool.texts[i]:Hide() end
+  for i = pool.ni + 1, #pool.icons do pool.icons[i]:Hide() end
+  card:SetSize(W, y)
+  -- shrink to fit a short screen
+  local maxH = UIParent:GetHeight() * 0.94
+  card:SetScale(y > maxH and (maxH / y) or 1)
+end
+
+-- auto: take the screenshot straight away; otherwise just show the view.
+function C:ShowRaidPoster(ev, auto)
+  if not poster then buildPoster() end
+  local ok, err = pcall(drawPoster, ev)
+  if not ok then
+    C:ReportError("the raid screenshot", err)
+    return
+  end
+  poster.hint:SetText("Take a screenshot now (your screenshot key, or Cmd+Shift+4 on Mac). Click anywhere or press Esc to close.")
+  poster.hint:SetShown(not auto)
+  poster:Show()
+  if auto then
+    -- give the view a moment to draw, then let the game take the picture
+    C_Timer.After(0.3, function()
+      if not poster:IsShown() then return end
+      poster.waiting = true
+      local took = Screenshot and pcall(Screenshot)
+      local function manual()
+        poster.waiting = nil
+        poster.hint:SetText("Charter can't take screenshots here. Take one yourself (Cmd+Shift+4 on Mac), then click anywhere or press Esc to close.")
+        poster.hint:Show()
+      end
+      if not took then manual() return end
+      -- the game may quietly refuse: if nothing comes back, say so
+      C_Timer.After(3, function()
+        if poster.waiting and poster:IsShown() then manual() end
+      end)
+    end)
+  end
+end
+
 -- Refresh -------------------------------------------------------------------------------------
 
 function C:RefreshCalendarPage()
@@ -1037,7 +1283,7 @@ function C:RefreshCalendarPage()
   -- title, as wide as it can be next to the countdown and the buttons
   d.title:SetWidth(0)
   d.title:SetText(ev.title ~= "" and ev.title or "Raid")
-  local room = (d:GetWidth() or 600) - 32 - (officer and 330 or 140) - 130
+  local room = (d:GetWidth() or 600) - 32 - (officer and 290 or 100) - 130
   d.title:SetWidth(math.max(60, math.min(math.ceil(d.title:GetStringWidth()) + 2, room)))
   local untilText = C.Until(ev.t)
   d.chip.text:SetText(untilText)
@@ -1065,9 +1311,18 @@ function C:RefreshCalendarPage()
   d.missing.text:SetText("|cffff9a8a" .. missing .. " not found|r")
   d.missing:SetWidth(math.ceil(d.missing.text:GetStringWidth()) + 20)
   UI.SetActive(d.missing, state.missing)
-  d.discord:SetScript("OnClick", function()
-    UI.ShowExport("Copy for Discord", C:RaidDiscordText(ev),
-      "Press Ctrl+C (Cmd+C on Mac) to copy, then paste into your Discord raid channel.")
+  d.discord:SetScript("OnClick", function(self)
+    local function copyText()
+      UI.ShowExport("Copy for Discord", C:RaidDiscordText(ev),
+        "Press Ctrl+C (Cmd+C on Mac) to copy, then paste into your Discord raid channel. The time shows in each reader's own time zone.")
+    end
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then copyText() return end
+    MenuUtil.CreateContextMenu(self, function(_, root)
+      root:CreateTitle("Share in Discord")
+      root:CreateButton("Screenshot for Discord", function() C:ShowRaidPoster(ev, true) end)
+      root:CreateButton("Show the raid view (take the screenshot yourself)", function() C:ShowRaidPoster(ev, false) end)
+      root:CreateButton("Copy as text", copyText)
+    end)
   end)
 
   d.edit:SetScript("OnClick", function() editTime(ev) end)

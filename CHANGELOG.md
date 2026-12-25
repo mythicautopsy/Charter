@@ -14,7 +14,8 @@
 - "Add player" adds a guild member by name.
 - Officers can right-click a player in a raid to make them Raid leader, Main tank or Off tank (one raid leader and one main tank per team), and give each healer a tank to heal (or raid healing). Badges show next to names, with a summary of who leads, tanks and heals above the groups. Names with "(RL)", "MT" or "OT" in Raid-Helper are tagged automatically.
 - Raid Calendar layout: a narrower raid list so the groups get more room; a shorter header with a countdown badge; each team card shows its tanks, healers, melee and ranged (red when a team is short on tanks or healers); offline players are faded; open spots in groups show as "empty"; a "not found" button highlights the players Charter couldn't match.
-- Copy for Discord: the raid as text to paste in your Discord raid channel (teams, groups, raid leader, tanks, healing, bench and the rest), with the time shown in each reader's own time zone.
+- Share > Screenshot for Discord: Charter shows the raid full screen (teams side by side with raid leader, tanks, healing, groups with spec icons, then bench and the rest) and takes a game screenshot, saved in World of Warcraft/_forever_/Screenshots to drag into Discord. If the game won't let Charter take it, the view stays up for you to take one yourself.
+- Share > Copy as text: the raid as text to paste in your Discord raid channel (teams, groups, raid leader, tanks, healing, bench and the rest), with the time shown in each reader's own time zone.
 - Players in a raid show their spec icon (or class icon) and, where the column is wide enough, their spec.
 - Each team is its own card: Raid leader, Tanks and Healing (who heals whom, and healers not assigned yet) at the top, then the team's groups. Bench, players not placed and the other sign-ups have their own cards below.
 
