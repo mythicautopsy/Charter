@@ -15,7 +15,7 @@ local GOLD, MUTED, GOOD = "|cffe0b252", "|cff8d93a0", "|cff7fd18b"
 
 local page
 local state = { selected = nil }
-local rows, lines, teamLabels = {}, {}, {}
+local rows, lines = {}, {}
 
 -- Import dialog --------------------------------------------------------------------------
 
@@ -598,16 +598,6 @@ local function line(i)
   return l
 end
 
-local function label(pool, i, size, color)
-  local t = pool[i]
-  if not t then
-    t = UI.Text(page.detail.child, size, color)
-    t:SetJustifyH("LEFT")
-    pool[i] = t
-  end
-  return t
-end
-
 local ROLE_ORDER = { "T", "H", "M", "R" }
 local OTHER_ST = { "Tentative", "Late", "Absent" }
 
@@ -630,7 +620,7 @@ local function sections(ev, officer)
   for _, n in ipairs(nums) do
     local team = groups[n] or ""
     if not byTeam[team] then
-      byTeam[team] = { name = team, zones = {} }
+      byTeam[team] = { name = team, zones = {}, isTeam = true }
       teamOrder[#teamOrder + 1] = byTeam[team]
     end
     local slots = {}
@@ -670,63 +660,78 @@ local function sections(ev, officer)
   return out
 end
 
+-- A card per team (and for Bench and the other sign-ups), drawn under the zones.
+local cards = {}
+local function card(i)
+  local c = cards[i]
+  if c then return c end
+  local child = page.detail.child
+  c = UI.Box(child, col.bg, col.border)
+  c:SetFrameLevel(child:GetFrameLevel() + 1)
+  c.title = UI.Text(c, 14, col.gold)
+  c.title:SetPoint("TOPLEFT", 12, -9)
+  c.sub = UI.Text(c, 11, col.muted)
+  c.sub:SetPoint("TOPRIGHT", -12, -11)
+  c.sub:SetJustifyH("RIGHT")
+  c.cols = {}
+  for k = 1, 3 do
+    local h = UI.Text(c, 10, col.muted)
+    h:SetJustifyH("LEFT")
+    local v = UI.Text(c, 12, col.text)
+    v:SetJustifyH("LEFT")
+    v:SetJustifyV("TOP")
+    v:SetWordWrap(true)
+    v:SetSpacing(3)
+    c.cols[k] = { h = h, v = v }
+  end
+  c.rule = c:CreateTexture(nil, "ARTWORK")
+  c.rule:SetColorTexture(col.border[1], col.border[2], col.border[3], 1)
+  c.rule:SetHeight(1)
+  cards[i] = c
+  return c
+end
+
+local function coloredName(slot)
+  local rec = C:ResolveSignup(slot)
+  local cls = rec and rec.class or (slot.cls ~= "" and slot.cls) or nil
+  return "|c" .. (cls and C.ClassHex(cls) or "ffc9ccd3") .. nameOf(slot) .. "|r"
+end
+
+-- Raid leader, tanks and healing for one team, as three blocks of text.
+local function teamRoles(ev, teamName)
+  local rl, tanks, ots, heals, free = {}, {}, {}, {}, {}
+  for _, s in ipairs(ev.slots) do
+    if s.st == "" and s.grp and (s.team or "") == teamName then
+      if C.HasTag(s, "RL") then rl[#rl + 1] = coloredName(s) end
+      if C.HasTag(s, "MT") then tanks[#tanks + 1] = GOLD .. "MT|r  " .. coloredName(s) end
+      if C.HasTag(s, "OT") then ots[#ots + 1] = GOLD .. "OT|r  " .. coloredName(s) end
+      if (s.heals or "") ~= "" then
+        local tk = C:SlotByKey(ev, s.heals)
+        heals[#heals + 1] = coloredName(s) .. MUTED .. "  >  |r"
+          .. (s.heals == "raid" and "Raid" or (tk and coloredName(tk) or "?"))
+      elseif s.role == "H" then
+        free[#free + 1] = coloredName(s) .. MUTED .. "  not assigned|r"
+      end
+    end
+  end
+  for _, x in ipairs(ots) do tanks[#tanks + 1] = x end
+  for _, x in ipairs(free) do heals[#heals + 1] = x end
+  return rl, tanks, heals
+end
+
 local function fillGroups(ev)
   local d = page.detail
   local officer = C:IAmOfficer()
   local width = d.scroll:GetWidth()
   if not width or width < 100 then width = 560 end
   d.child:SetWidth(width)
-  local perRow = math.max(1, math.floor(width / GROUP_W_MIN))
-  local gw = math.floor(width / perRow)
+  local PAD = 10
+  local cardW = width - 4
+  local inner = cardW - PAD * 2
+  local perRow = math.max(1, math.floor(inner / GROUP_W_MIN))
+  local gw = math.floor(inner / perRow)
   local y = 0
-  local nl, nz, nt = 0, 0, 0
-
-  -- who leads, tanks and heals whom, per team
-  if not d.lead then
-    d.lead = UI.Text(d.child, 12, col.soft)
-    d.lead:SetPoint("TOPLEFT", 4, 0)
-    d.lead:SetJustifyH("LEFT")
-    d.lead:SetWordWrap(true)
-    d.lead:SetSpacing(3)
-  end
-  local teams, order = {}, {}
-  for _, s in ipairs(ev.slots) do
-    if s.st == "" and ((s.tag or "") ~= "" or (s.heals or "") ~= "") then
-      local tn = s.team or ""
-      if not teams[tn] then
-        teams[tn] = { RL = {}, MT = {}, OT = {}, heals = {} }
-        order[#order + 1] = tn
-      end
-      local t = teams[tn]
-      for _, tag in ipairs({ "RL", "MT", "OT" }) do
-        if C.HasTag(s, tag) then t[tag][#t[tag] + 1] = nameOf(s) end
-      end
-      if (s.heals or "") ~= "" then
-        local tk = C:SlotByKey(ev, s.heals)
-        t.heals[#t.heals + 1] = nameOf(s) .. " > " .. (s.heals == "raid" and "raid" or (tk and nameOf(tk) or "?"))
-      end
-    end
-  end
-  table.sort(order)
-  local textLines = {}
-  for _, tn in ipairs(order) do
-    local t, bits = teams[tn], {}
-    if #t.RL > 0 then bits[#bits + 1] = GOLD .. "Raid leader|r " .. table.concat(t.RL, ", ") end
-    if #t.MT > 0 then bits[#bits + 1] = GOLD .. "Main tank|r " .. table.concat(t.MT, ", ") end
-    if #t.OT > 0 then bits[#bits + 1] = GOLD .. "Off tanks|r " .. table.concat(t.OT, ", ") end
-    if #t.heals > 0 then bits[#bits + 1] = GOOD .. "Heals|r " .. table.concat(t.heals, ", ") end
-    textLines[#textLines + 1] = (tn ~= "" and (tn .. ": ") or "") .. table.concat(bits, MUTED .. "  ·  |r")
-  end
-  if #textLines == 0 and officer then
-    textLines[1] = MUTED .. "Right-click a player to set the raid leader, main and off tanks, and who each healer heals.|r"
-  end
-  d.lead:SetWidth(width - 8)
-  d.lead:SetText(table.concat(textLines, "\n"))
-  d.lead:SetShown(#textLines > 0)
-  if #textLines > 0 then
-    -- the string's height can read 0 before it's drawn; never less than a line each
-    y = math.max(math.ceil(d.lead:GetStringHeight() or 0), #textLines * 16) + 14
-  end
+  local nl, nz, nc = 0, 0, 0
 
   local function drawSlot(s, x, ly, w)
     nl = nl + 1
@@ -750,55 +755,94 @@ local function fillGroups(ev)
     local mine = rec and C:IsMine(rec)
     local badges = ""
     for _, t in ipairs({ "RL", "MT", "OT" }) do
-      if C.HasTag(s, t) then badges = badges .. " " .. GOLD .. t .. "|r" end
-    end
-    if (s.heals or "") ~= "" then
-      local tk = s.heals ~= "raid" and C:SlotByKey(ev, s.heals)
-      local short = tk and nameOf(tk):match("^(%S+)") or "raid"
-      badges = badges .. " " .. GOOD .. ">" .. short .. "|r"
+      if C.HasTag(s, t) then badges = badges .. GOLD .. t .. "|r " end
     end
     -- badges go first so a long name can't push them out of sight
-    l.text:SetText((badges ~= "" and (badges:sub(2) .. " ") or "") .. (mine and GOLD or ("|c" .. hex)) .. name .. "|r"
+    l.text:SetText(badges .. (mine and GOLD or ("|c" .. hex)) .. name .. "|r"
       .. (rec and "" or (MUTED .. " ?|r")) .. (s.note ~= "" and (MUTED .. " *|r") or ""))
     l.text:SetAlpha(rec and 1 or 0.8)
     l:Show()
   end
 
   for _, sec in ipairs(sections(ev, officer)) do
-    if sec.name ~= "" then
-      nt = nt + 1
-      local t = label(teamLabels, nt, 13, col.gold)
-      t:ClearAllPoints()
-      t:SetPoint("TOPLEFT", 4, -y)
-      t:SetText(sec.name)
-      t:Show()
-      y = y + 22
+    nc = nc + 1
+    local c = card(nc)
+    c:ClearAllPoints()
+    c:SetPoint("TOPLEFT", 0, -y)
+    c:SetWidth(cardW)
+    local n = 0
+    for _, zd in ipairs(sec.zones) do n = n + #zd.slots end
+    c.title:SetText(sec.name ~= "" and sec.name or "Groups")
+    c.sub:SetText(n .. (n == 1 and " player" or " players"))
+    local cy = 34
+
+    -- who leads, tanks and heals in this team
+    local showRoles = false
+    if sec.isTeam then
+      local rl, tanks, heals = teamRoles(ev, sec.name)
+      showRoles = officer or #rl + #tanks + #heals > 0
+      if showRoles then
+        local colW = math.floor(inner / 3)
+        local blocks = {
+          { "RAID LEADER", rl, "Not set" },
+          { "TANKS", tanks, "Not set" },
+          { "HEALING", heals, "No healers" },
+        }
+        local tallest = 0
+        for k, b in ipairs(blocks) do
+          local cl = c.cols[k]
+          cl.h:ClearAllPoints()
+          cl.h:SetPoint("TOPLEFT", PAD + (k - 1) * colW, -cy)
+          cl.h:SetText(b[1])
+          cl.v:ClearAllPoints()
+          cl.v:SetPoint("TOPLEFT", PAD + (k - 1) * colW, -(cy + 15))
+          cl.v:SetWidth(colW - 12)
+          cl.v:SetText(#b[2] > 0 and table.concat(b[2], "\n") or (MUTED .. b[3] .. "|r"))
+          local h = math.max(math.ceil(cl.v:GetStringHeight() or 0), math.max(1, #b[2]) * 15)
+          tallest = math.max(tallest, h)
+          cl.h:Show()
+          cl.v:Show()
+        end
+        cy = cy + 15 + tallest + 10
+        c.rule:ClearAllPoints()
+        c.rule:SetPoint("TOPLEFT", PAD, -cy)
+        c.rule:SetPoint("TOPRIGHT", -PAD, -cy)
+        c.rule:Show()
+        cy = cy + 10
+      end
     end
-    local rowTop, rowH, colIdx = y, 0, 0
+    if not showRoles then
+      for _, cl in ipairs(c.cols) do cl.h:Hide() cl.v:Hide() end
+      c.rule:Hide()
+    end
+
+    -- the zones (groups, bench ...), placed in the scroll child over the card
+    local top = y + cy
+    local rowTop, rowH, colIdx = top, 0, 0
     for _, zd in ipairs(sec.zones) do
       nz = nz + 1
       local z = zone(nz)
+      z:SetFrameLevel(d.child:GetFrameLevel() + 3)
       z.dest = zd.dest
       z.label:SetText(zd.title)
       z.count:SetText(zd.cap and (#zd.slots .. "/" .. zd.cap) or #zd.slots)
       z:ClearAllPoints()
       if zd.wide then
-        -- a full-width zone; players fill it left to right
-        if colIdx > 0 then rowTop, colIdx = rowTop + rowH + 8, 0 end
+        if colIdx > 0 then rowTop, rowH, colIdx = rowTop + rowH + 8, 0, 0 end
         local rowsN = math.max(1, math.ceil(#zd.slots / perRow))
         local h = 20 + rowsN * LINE_H + 4
-        z:SetPoint("TOPLEFT", 0, -rowTop)
-        z:SetSize(width - 4, h)
+        z:SetPoint("TOPLEFT", PAD, -rowTop)
+        z:SetSize(inner, h)
         for i, s in ipairs(zd.slots) do
-          local c = (i - 1) % perRow
+          local col_ = (i - 1) % perRow
           local r = math.floor((i - 1) / perRow)
-          drawSlot(s, c * gw + 2, rowTop + 20 + r * LINE_H, gw - 8)
+          drawSlot(s, PAD + col_ * gw + 2, rowTop + 20 + r * LINE_H, gw - 8)
         end
         z:Show()
         rowTop, rowH = rowTop + h + 8, 0
       else
         if colIdx >= perRow then rowTop, rowH, colIdx = rowTop + rowH + 8, 0, 0 end
-        local x = colIdx * gw
+        local x = PAD + colIdx * gw
         local h = 20 + math.max(zd.cap or #zd.slots, #zd.slots, 1) * LINE_H + 4
         z:SetPoint("TOPLEFT", x, -rowTop)
         z:SetSize(gw - 4, h)
@@ -810,11 +854,16 @@ local function fillGroups(ev)
         colIdx = colIdx + 1
       end
     end
-    y = rowTop + rowH + 14
+    local bottom = rowTop + rowH + PAD - 8
+    if rowH == 0 then bottom = rowTop + PAD - 8 end
+    c:SetHeight(bottom - y + 8)
+    c:Show()
+    y = bottom + 8 + 14
   end
   for i = nl + 1, #lines do lines[i]:Hide() end
   for i = nz + 1, #zones do zones[i]:Hide() end
-  for i = nt + 1, #teamLabels do teamLabels[i]:Hide() end
+  for i = nc + 1, #cards do cards[i]:Hide() end
+  if d.lead then d.lead:Hide() end
   d.child:SetHeight(math.max(10, y))
 end
 
