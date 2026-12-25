@@ -275,6 +275,11 @@ local function fillRow(r, item)
   local online = rec.online or (not item.alt and state.group and C:PlayerOnlineChar(rec) ~= nil)
   local lfg = C:LFGStatus(rec) or (not item.alt and state.group and C:PlayerLFG(rec))
   if lfg then nameText = nameText .. "  |cff6fa8ffLFG|r" end
+  -- in a raid in the next week (Raid Calendar)
+  if C.NextRaidOf then
+    local ev, slot = C:NextRaidOf(rec)
+    if ev then nameText = nameText .. "  |cffe0b252" .. ((slot.team and slot.team ~= "") and slot.team or "Raid") .. "|r" end
+  end
   r.cells.name:SetText(nameText)
   local nc = online and col.text or col.muted
   r.cells.name:SetTextColor(nc[1], nc[2], nc[3])
@@ -610,7 +615,16 @@ local function fillCard(rec)
 
   c.name:SetText("|c" .. C.ClassHex(rec.class) .. C.DisplayName(rec.name) .. "|r")
   local className = rec.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[rec.class] or rec.class or ""
-  c.sub:SetText("Lvl " .. (rec.level or "?") .. " " .. className .. " · " .. (main and ("Alt of " .. C.DisplayName(main.name)) or "Main"))
+  local raidText = ""
+  if C.NextRaidOf then
+    local ev, slot = C:NextRaidOf(rec)
+    if ev then
+      local place = C.SlotPlace(slot)
+      raidText = " · |cffe0b252" .. (ev.title ~= "" and ev.title or "Raid") .. " " .. C.Until(ev.t)
+        .. (place ~= "" and (" (" .. place .. ")") or "") .. "|r"
+    end
+  end
+  c.sub:SetText("Lvl " .. (rec.level or "?") .. " " .. className .. " · " .. (main and ("Alt of " .. C.DisplayName(main.name)) or "Main") .. raidText)
   local lfg = C:LFGStatus(rec)
   c.lfg:SetText(lfg and ("In LFG: " .. C.LFGText(lfg) .. (lfg.comment ~= "" and (" - " .. lfg.comment) or "")) or "")
 

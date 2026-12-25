@@ -129,20 +129,55 @@ local function nameParts(raw)
   return cands, note, angle and trim(angle) or nil, paren and trim(paren) or nil, bare
 end
 
--- The guild member a sign-up is, or nil.
+-- Discord user id -> the player (main) it was saved on. Rebuilt after roster changes.
+local didCache
+C:Listen("ROSTER_UPDATED", function() didCache = nil end)
+function C:DiscordIdIndex()
+  if didCache then return didCache end
+  didCache = {}
+  local g = self:Guild()
+  if not g then return didCache end
+  for _, rec in pairs(g.members) do
+    local v = self:FieldValue(rec, "did")
+    if v and v ~= "" then didCache[v] = rec end
+  end
+  return didCache
+end
+
+-- The guild member a sign-up is, or nil; and how it was found:
+-- "link" (an officer said so), "discord" (their saved Discord id), "name", or
+-- "guess" (a first name only one member has).
 function C:ResolveSignup(slot)
   local g = self:Guild()
   if not g then return nil end
   local link = g.rhLinks and slot.u and g.rhLinks[slot.u]
-  if link and g.members[link] then return g.members[link] end
+  if link and g.members[link] then return g.members[link], "link" end
+  local cands = nameParts(slot.raw or "")
+  -- their Discord id is saved on a member: that player, and the character the
+  -- name points at if it's one of theirs (else their main)
+  local owner = slot.u and slot.u ~= "" and self:DiscordIdIndex()[slot.u]
+  if owner then
+    local chars = self:PlayerChars(owner)
+    local function theirs(r)
+      for _, x in ipairs(chars) do if x == r then return true end end
+    end
+    if slot.c and slot.c ~= "" then
+      local r = self:FindByName(slot.c)
+      if r and theirs(r) then return r, "discord" end
+    end
+    for _, cand in ipairs(cands) do
+      local r = self:FindByName(cand)
+      if r and theirs(r) then return r, "discord" end
+    end
+    return self:PlayerOf(owner), "discord"
+  end
   if slot.c and slot.c ~= "" then
     local rec = self:FindByName(slot.c)
-    if rec then return rec end
+    if rec then return rec, "name" end
   end
-  local cands = nameParts(slot.raw or "")
   for _, cand in ipairs(cands) do
     local rec = self:FindByName(cand)
-    if rec then return rec end
+    if rec then return rec, "name" end
   end
   -- one word ("Saber"): the only member whose first name it is, or the only
   -- one of the right class
@@ -157,11 +192,31 @@ function C:ResolveSignup(slot)
           if slot.cls and rec.class == slot.cls then classHits[#classHits + 1] = rec end
         end
       end
-      if #hits == 1 then return hits[1] end
-      if #classHits == 1 then return classHits[1] end
+      if #hits == 1 then return hits[1], "guess" end
+      if #classHits == 1 then return classHits[1], "guess" end
     end
   end
   return nil
+end
+
+-- Their Discord nickname: the name without the character in <> or ().
+function C.SignupNick(slot)
+  local _, _, _, _, bare = nameParts(slot.raw or "")
+  return bare ~= "" and bare or (slot.raw or "")
+end
+
+-- Save a sign-up's Discord id (and nickname, if they have none) on the player,
+-- so everyone's imports find them from now on. Moves the id off anyone else.
+function C:RememberDiscord(slot, rec)
+  if not rec or not slot.u or slot.u == "" then return end
+  local owner = self:PlayerOf(rec)
+  local prev = self:DiscordIdIndex()[slot.u]
+  if prev and prev ~= owner then self:EditField(prev, "did", "", true) end
+  if self:FieldValue(owner, "did") ~= slot.u then self:EditField(owner, "did", slot.u, true) end
+  local nick = C.Clean(C.SignupNick(slot), 40)
+  if nick ~= "" and (self:FieldValue(owner, "discord") or "") == "" then
+    self:EditField(owner, "discord", nick, true)
+  end
 end
 
 -- The name to show for a sign-up nobody matched yet.
@@ -371,6 +426,13 @@ function C:SaveEvent(ev)
   events[ev.id] = ev
   g.eventsGone[ev.id] = nil
   self:SendEvent(ev)
+  -- remember who's who for next time (not for first-name guesses)
+  for _, s in ipairs(ev.slots) do
+    local rec, how = self:ResolveSignup(s)
+    if rec and (how == "name" or how == "link") and s.u ~= "" and self:FieldValue(self:PlayerOf(rec), "did") ~= s.u then
+      self:RememberDiscord(s, rec)
+    end
+  end
   self:Fire("EVENTS_UPDATED")
 end
 
@@ -392,6 +454,7 @@ function C:LinkSignup(slot, rec)
   if not g or not self:IAmOfficer() then return end
   self:Events()
   g.rhLinks[slot.u] = rec.guid
+  self:RememberDiscord(slot, rec)
   for _, ev in pairs(g.events) do
     local changed = false
     for _, s in ipairs(ev.slots) do
@@ -406,6 +469,18 @@ function C:LinkSignup(slot, rec)
     end
   end
   self:Fire("EVENTS_UPDATED")
+end
+
+-- Anyone: "this sign-up is me" (saves their Discord id on their own character).
+function C:ClaimSignup(slot)
+  local g = self:Guild()
+  local me = g and g.members[UnitGUID("player") or ""]
+  if not me or not slot.u or slot.u == "" then return false end
+  self:Events()
+  g.rhLinks[slot.u] = me.guid
+  self:RememberDiscord(slot, me)
+  self:Fire("EVENTS_UPDATED")
+  return true
 end
 
 -- Receiving -----------------------------------------------------------------------------
@@ -855,6 +930,196 @@ function C.SlotPlace(s)
   if s.grp then bits[#bits + 1] = "Group " .. s.grp end
   if s.st and s.st ~= "" then bits[#bits + 1] = s.st end
   return table.concat(bits, ", ")
+end
+
+-- Next raid per member (Roster badge, member card) ------------------------------------
+
+local nextCache, nextCacheAt
+local function dropNext() nextCache = nil end
+C:Listen("EVENTS_UPDATED", dropNext)
+C:Listen("ROSTER_UPDATED", dropNext)
+
+-- The soonest raid (starting in the next 7 days, or under way) a member's
+-- player is in: ev, slot. nil if none.
+function C:NextRaidOf(rec)
+  if not rec then return nil end
+  local now = self.Now()
+  if not nextCache or now - (nextCacheAt or 0) > 60 then
+    nextCache, nextCacheAt = {}, now
+    local up = self:SortedEvents()
+    for _, ev in ipairs(up) do
+      if (ev.t or 0) < now + 7 * 86400 then
+        for _, s in ipairs(ev.slots) do
+          if s.st == "" or s.st == "Bench" then
+            local r = self:ResolveSignup(s)
+            if r then
+              local p = self:PlayerOf(r)
+              if not nextCache[p.guid] then nextCache[p.guid] = { ev, s } end
+              if not nextCache[r.guid] then nextCache[r.guid] = { ev, s } end
+            end
+          end
+        end
+      end
+    end
+  end
+  local hit = nextCache[rec.guid] or nextCache[self:PlayerOf(rec).guid]
+  if hit then return hit[1], hit[2] end
+end
+
+-- Invite and sort (raid leader) ----------------------------------------------------------
+-- team: a team name, or nil for the whole raid. A single team's groups are
+-- put in game groups 1, 2, 3 ... in order (Team B's groups 5-8 become 1-4).
+
+function C:RaidWanted(ev, team)
+  local nums, seen = {}, {}
+  for _, s in ipairs(ev.slots) do
+    if s.st == "" and s.grp and (not team or s.team == team) and not seen[s.grp] then
+      seen[s.grp] = true
+      nums[#nums + 1] = s.grp
+    end
+  end
+  table.sort(nums)
+  local target = {}
+  for i, n in ipairs(nums) do target[n] = team and i or n end
+  local want, offline, missing = {}, {}, {}
+  for _, s in ipairs(ev.slots) do
+    if s.st == "" and s.grp and target[s.grp] then
+      local rec = self:ResolveSignup(s)
+      if not rec then
+        missing[#missing + 1] = C.SignupDisplayName(s)
+      else
+        local on = rec.online and rec or self:PlayerOnlineChar(rec)
+        if on then
+          want[#want + 1] = { name = self.DisplayName(on.name), key = self.NameKey(on.name), grp = math.min(8, target[s.grp]) }
+        else
+          offline[#offline + 1] = self.DisplayName(rec.name)
+        end
+      end
+    end
+  end
+  return want, offline, missing
+end
+
+local function inMyGroup(name)
+  return (UnitInRaid and UnitInRaid(name)) or (UnitInParty and UnitInParty(name))
+end
+
+local inviteQueue, inviteFrame
+
+local function sendInvites(list)
+  local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+  if not fn then return false end
+  for i, name in ipairs(list) do
+    C_Timer.After((i - 1) * 0.15, function()
+      if not inMyGroup(name) then pcall(fn, name) end
+    end)
+  end
+  return true
+end
+
+function C:InviteRaid(ev, team)
+  if InCombatLockdown and InCombatLockdown() then self:Print("Can't invite in combat.") return end
+  local want, offline, missing = self:RaidWanted(ev, team)
+  local me = self.NameKey(UnitName("player") or "")
+  local g = self:Guild()
+  local myRec = g and g.members[UnitGUID("player") or ""]
+  if myRec then me = self.NameKey(myRec.name) end
+  local list = {}
+  for _, w in ipairs(want) do
+    if w.key ~= me and not inMyGroup(w.name) then list[#list + 1] = w.name end
+  end
+  if #list == 0 then
+    self:Print("Nobody to invite: everyone online is already in your group." .. (#offline > 0 and (" Offline: " .. table.concat(offline, ", ") .. ".") or ""))
+    return
+  end
+  local size = (GetNumGroupMembers and GetNumGroupMembers()) or 0
+  if size == 0 then size = 1 end
+  if not IsInRaid() and size + #list > 5 then
+    -- a party holds 5: fill it, make it a raid once they join, then the rest
+    local room = 5 - size
+    local first = {}
+    for i = 1, room do first[#first + 1] = table.remove(list, 1) end
+    inviteQueue = list
+    if not inviteFrame then
+      inviteFrame = CreateFrame("Frame")
+      inviteFrame:SetScript("OnEvent", function(f)
+        if not inviteQueue then f:UnregisterAllEvents() return end
+        if IsInRaid() then
+          local rest = inviteQueue
+          inviteQueue = nil
+          f:UnregisterAllEvents()
+          sendInvites(rest)
+        elseif IsInGroup() and UnitIsGroupLeader("player") then
+          local convert = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or ConvertToRaid
+          if convert then pcall(convert) end
+        end
+      end)
+    end
+    inviteFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+    sendInvites(first)
+    self:Print("Inviting " .. #first .. " now; the other " .. #inviteQueue .. " once it's a raid (it turns into one when the first accepts).")
+  else
+    sendInvites(list)
+    self:Print("Inviting " .. #list .. (team and (" from " .. team) or "") .. ".")
+  end
+  if #offline > 0 then self:Print("Offline: " .. table.concat(offline, ", ") .. ".") end
+  if #missing > 0 then self:Print("Not found in the guild (invite them yourself): " .. table.concat(missing, ", ") .. ".") end
+end
+
+-- Move raid members into their planned groups, a few moves at a time.
+function C:SortRaid(ev, team)
+  if not IsInRaid() then self:Print("You're not in a raid yet. Invite first.") return end
+  if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+    self:Print("Only the raid leader or an assistant can move people between groups.")
+    return
+  end
+  if InCombatLockdown and InCombatLockdown() then self:Print("Can't move people in combat.") return end
+  local want = {}
+  for _, w in ipairs((self:RaidWanted(ev, team))) do want[w.key] = w.grp end
+  local passes = 0
+  local function pass()
+    passes = passes + 1
+    if InCombatLockdown and InCombatLockdown() then return end
+    local members, count = {}, {}
+    for i = 1, GetNumGroupMembers() do
+      local name, _, sub = GetRaidRosterInfo(i)
+      if name then
+        members[#members + 1] = { i = i, key = self.NameKey(name), sub = sub }
+        count[sub] = (count[sub] or 0) + 1
+      end
+    end
+    local moved = 0
+    for _, m in ipairs(members) do
+      local tg = want[m.key]
+      if tg and m.sub ~= tg and moved < 6 then
+        if (count[tg] or 0) < 5 then
+          pcall(SetRaidSubgroup, m.i, tg)
+          count[m.sub] = count[m.sub] - 1
+          count[tg] = (count[tg] or 0) + 1
+          m.sub = tg
+          moved = moved + 1
+        else
+          -- swap with someone in that group who belongs elsewhere
+          for _, o in ipairs(members) do
+            if o.sub == tg and want[o.key] ~= tg then
+              pcall(SwapRaidSubgroup, m.i, o.i)
+              o.sub, m.sub = m.sub, tg
+              moved = moved + 1
+              break
+            end
+          end
+        end
+      end
+    end
+    if moved == 0 then
+      self:Print("Raid sorted into its groups.")
+    elseif passes < 15 then
+      C_Timer.After(0.7, pass)
+    else
+      self:Print("Couldn't finish sorting: some groups are full of people not in the plan. Move them and try again.")
+    end
+  end
+  pass()
 end
 
 -- Start-up ------------------------------------------------------------------------------

@@ -179,6 +179,17 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
 - Raid roles: slot.tag ("RL,MT,OT" list; RL and MT unique per team),
   slot.heals = tank's SlotKey (Discord id, else "n:"..name) or "raid";
   wire fields 11-12. Auto-tag from " RL "/" MT "/" OT " in name or note.
+- Discord ids: FIELDS.did (code "u", pub, rule profile) on the player's
+  main. ResolveSignup order: rhLinks -> did (the named character if it's
+  theirs, else the main) -> slot.c -> full names -> unique first name
+  ("guess"). SaveEvent saves did for "name"/"link" matches only, never
+  guesses; RememberDiscord moves an id off a previous holder. Old clients
+  ignore code "u" (their pub hash differs, which only means extra pushes).
+- Invite/sort: RaidWanted maps a team's groups to 1..n; InviteRaid fills
+  the party, converts to raid on GROUP_ROSTER_UPDATE, then invites the rest
+  (0.15 s apart); SortRaid makes up to 6 SetRaidSubgroup/SwapRaidSubgroup
+  moves per pass, 0.7 s apart, up to 15 passes. All pcall'd; untested on
+  Forever (probe line "Raid tools").
 - JSON reader: check for an empty value before the general string pattern
   (the lazy pattern ran into the next field).
 - Cohort (separate raid addon) is being folded into Charter later; its group

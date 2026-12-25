@@ -199,7 +199,7 @@ local function linkPrompt(slot)
     end
     C:LinkSignup(slot, rec)
     C:Print(slot.raw .. " is now " .. C.DisplayName(rec.name) .. ", in this raid and later imports.")
-  end, "Charter remembers this for their Discord account, so future imports find them too.")
+  end, "Charter saves this on their Discord account, so everyone's imports find them from now on.")
 end
 
 -- Build --------------------------------------------------------------------------------------
@@ -269,6 +269,8 @@ local function build(p)
   d.edit = UI.Button(d, "Change time", 104, 24)
   d.edit:SetPoint("RIGHT", d.remove, "LEFT", -6, 0)
   d.edit.tip = "Change the title, date or time. Guildmates get the change."
+  d.invite = UI.Button(d, "Invite", 76, 24)
+  d.invite.tip = "Invite the players in this team's groups who are online, then sort them into their groups. For the raid leader."
   d.discord = UI.Button(d, "Share", 80, 24)
   d.discord.tip = "Share the raid in Discord: a screenshot of the groups, or text to paste."
   d.addPlayer = UI.Button(d, "Add player", 96, 24)
@@ -386,10 +388,43 @@ local current        -- the raid on screen
 local drag           -- { slot, line } while an officer drags someone
 local ghost
 
+local BUFFS = {
+  { class = "SHAMAN",  icon = "Spell_Nature_Windfury",            label = "Totems (Shaman)" },
+  { class = "WARRIOR", icon = "Ability_Warrior_BattleShout",      label = "Battle Shout (Warrior)" },
+  { class = "DRUID",   icon = "Spell_Nature_UnyeildingStamina",   label = "Leader of the Pack (Feral Druid)", spec = { feral = true, guardian = true } },
+}
+
+-- Which group buffs a set of players brings: list of { def, present }
+local function groupBuffs(slots)
+  local out = {}
+  for _, b in ipairs(BUFFS) do
+    local has = false
+    for _, s in ipairs(slots) do
+      local rec = C:ResolveSignup(s)
+      local cls = (rec and rec.class) or s.cls
+      if cls == b.class and (not b.spec or b.spec[(s.spec or ""):lower()]) then has = true end
+    end
+    out[#out + 1] = { def = b, present = has }
+  end
+  return out
+end
+
 local function zone(i)
   local z = zones[i]
   if z then return z end
   z = CreateFrame("Frame", nil, page.detail.child)
+  z:EnableMouse(true)
+  z:SetScript("OnEnter", function(self)
+    if drag or not self.buffs then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(self.label:GetText():gsub("|T.-|t", ""):gsub("%s+$", ""), 1, 1, 1)
+    for _, b in ipairs(self.buffs) do
+      if b.present then GameTooltip:AddLine("Has " .. b.def.label, 0.5, 0.82, 0.55)
+      else GameTooltip:AddLine("No " .. b.def.label, 0.55, 0.58, 0.63) end
+    end
+    GameTooltip:Show()
+  end)
+  z:SetScript("OnLeave", function() GameTooltip:Hide() end)
   z.bg = z:CreateTexture(nil, "BACKGROUND")
   z.bg:SetAllPoints()
   z.bg:SetColorTexture(col.panel[1], col.panel[2], col.panel[3], 0.55)
@@ -524,28 +559,32 @@ local function nameOf(slot)
   return rec and C.DisplayName(rec.name) or C.SignupDisplayName(slot)
 end
 
--- Officers' right-click: raid leader, tanks, healer assignment, and the rest.
+-- Right-click on a player. Officers: raid leader, tanks, heals, who it is,
+-- take out. Everyone: whisper, member options, "this is me".
 local function slotMenu(owner, ev, s, rec)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then
     if rec then C:ShowNameMenu(owner, rec, rec.name) end
     return
   end
+  local officer = C:IAmOfficer()
   MenuUtil.CreateContextMenu(owner, function(_, root)
     root:CreateTitle(nameOf(s))
-    for _, t in ipairs({ "RL", "MT", "OT" }) do
-      root:CreateCheckbox(C.TAG_LABEL[t], function() return C.HasTag(s, t) end, function() C:ToggleTag(ev, s, t) end)
-    end
-    if s.role == "H" or (s.heals or "") ~= "" then
-      local sub = root:CreateButton("Heals")
-      for _, tk in ipairs(C:TanksFor(ev, s)) do
-        local mark = C.HasTag(tk, "MT") and " (MT)" or (C.HasTag(tk, "OT") and " (OT)" or "")
-        sub:CreateRadio(nameOf(tk) .. mark, function() return s.heals == C.SlotKey(tk) end,
-          function() C:SetHeals(ev, s, tk) end)
+    if officer then
+      for _, t in ipairs({ "RL", "MT", "OT" }) do
+        root:CreateCheckbox(C.TAG_LABEL[t], function() return C.HasTag(s, t) end, function() C:ToggleTag(ev, s, t) end)
       end
-      sub:CreateRadio("Raid healing", function() return s.heals == "raid" end, function() C:SetHeals(ev, s, "raid") end)
-      sub:CreateRadio("No assignment", function() return (s.heals or "") == "" end, function() C:SetHeals(ev, s, nil) end)
+      if s.role == "H" or (s.heals or "") ~= "" then
+        local sub = root:CreateButton("Heals")
+        for _, tk in ipairs(C:TanksFor(ev, s)) do
+          local mark = C.HasTag(tk, "MT") and " (MT)" or (C.HasTag(tk, "OT") and " (OT)" or "")
+          sub:CreateRadio(nameOf(tk) .. mark, function() return s.heals == C.SlotKey(tk) end,
+            function() C:SetHeals(ev, s, tk) end)
+        end
+        sub:CreateRadio("Raid healing", function() return s.heals == "raid" end, function() C:SetHeals(ev, s, "raid") end)
+        sub:CreateRadio("No assignment", function() return (s.heals or "") == "" end, function() C:SetHeals(ev, s, nil) end)
+      end
+      root:CreateDivider()
     end
-    root:CreateDivider()
     if rec then
       if not C:IsMine(rec) then
         root:CreateButton("Whisper", function()
@@ -555,10 +594,17 @@ local function slotMenu(owner, ev, s, rec)
         end)
       end
       root:CreateButton("Member options...", function() C:ShowNameMenu(owner, rec, rec.name) end)
-    else
-      root:CreateButton("Say who this is...", function() linkPrompt(s) end)
     end
-    root:CreateButton("Take out of the raid", function() C:RemoveFromRaid(ev, s) end)
+    -- anyone can say "that's me" (it saves their Discord id on their character)
+    if s.u ~= "" and not (rec and C:IsMine(rec)) then
+      root:CreateButton("This is me", function()
+        if C:ClaimSignup(s) then C:Print(s.raw .. " is now you. Charter will find you by your Discord account from now on.") end
+      end)
+    end
+    if officer then
+      root:CreateButton(rec and "This is someone else..." or "Say who this is...", function() linkPrompt(s) end)
+      root:CreateButton("Take out of the raid", function() C:RemoveFromRaid(ev, s) end)
+    end
   end)
 end
 
@@ -628,7 +674,7 @@ local function line(i)
       GameTooltip:AddLine("Click to whisper. Right-click for more.", 0.55, 0.58, 0.63)
     else
       GameTooltip:AddLine("Not found in the guild.", 1, 0.6, 0.54)
-      if C:IAmOfficer() then GameTooltip:AddLine("Right-click to say which character this is.", 0.55, 0.58, 0.63) end
+      GameTooltip:AddLine(C:IAmOfficer() and "Right-click to say which character this is." or "Right-click and pick \"This is me\" if it's you.", 0.55, 0.58, 0.63)
     end
     if C:IAmOfficer() then
       GameTooltip:AddLine("Drag to move (onto a player to swap). Right-click for raid leader, tanks and heals.", 0.55, 0.58, 0.63, true)
@@ -649,13 +695,7 @@ local function line(i)
       return
     end
     if button == "RightButton" then
-      if C:IAmOfficer() and current then
-        slotMenu(self, current, s, rec)
-      elseif rec then
-        C:ShowNameMenu(self, rec, rec.name)
-      elseif C:IAmOfficer() then
-        linkPrompt(s)
-      end
+      if current then slotMenu(self, current, s, rec) end
       return
     end
     if rec and not C:IsMine(rec) then
@@ -955,7 +995,16 @@ local function fillGroups(ev)
       local z = zone(nz)
       z:SetFrameLevel(d.child:GetFrameLevel() + 3)
       z.dest = zd.dest
-      z.label:SetText(zd.title)
+      z.buffs = nil
+      local labelText = zd.title
+      if zd.cap and #zd.slots > 0 then
+        -- group buffs it has, as small icons (hover for what's missing)
+        z.buffs = groupBuffs(zd.slots)
+        for _, b in ipairs(z.buffs) do
+          if b.present then labelText = labelText .. " |TInterface\\Icons\\" .. b.def.icon .. ":12:12:0:0:64:64:5:59:5:59|t" end
+        end
+      end
+      z.label:SetText(labelText)
       z.count:SetText(zd.cap and (#zd.slots .. "/" .. zd.cap) or #zd.slots)
       z:ClearAllPoints()
       for _, e in ipairs(z.empties) do e:Hide() e.text:Hide() end
@@ -1257,7 +1306,8 @@ function C:ShowRaidPoster(ev, auto)
     C:ReportError("the raid screenshot", err)
     return
   end
-  poster.hint:SetText("Take a screenshot now (your screenshot key, or Cmd+Shift+4 on Mac). Click anywhere or press Esc to close.")
+  poster.hint:SetText("|cffe0b252Mac:|r press Cmd+Ctrl+Shift+4 and drag over the raid to copy it, then Cmd+V in Discord.   "
+    .. "|cffe0b252Windows:|r Win+Shift+S.   Click anywhere or press Esc to close.")
   poster.hint:SetShown(not auto)
   poster:Show()
   if auto then
@@ -1305,6 +1355,9 @@ function C:RefreshCalendarPage()
   for _, b in ipairs({ d.edit, d.remove, d.addPlayer, d.addSignups }) do b:SetShown(ev ~= nil and officer) end
   d.discord:ClearAllPoints()
   if officer then d.discord:SetPoint("RIGHT", d.edit, "LEFT", -6, 0) else d.discord:SetPoint("TOPRIGHT", -14, -12) end
+  d.invite:ClearAllPoints()
+  d.invite:SetPoint("RIGHT", d.discord, "LEFT", -6, 0)
+  d.invite:SetShown(ev ~= nil)
   if not ev then d.missing:Hide() end
   d.empty:SetShown(ev == nil)
   if not ev then
@@ -1314,7 +1367,7 @@ function C:RefreshCalendarPage()
   -- title, as wide as it can be next to the countdown and the buttons
   d.title:SetWidth(0)
   d.title:SetText(ev.title ~= "" and ev.title or "Raid")
-  local room = (d:GetWidth() or 600) - 32 - (officer and 290 or 100) - 130
+  local room = (d:GetWidth() or 600) - 32 - (officer and 372 or 182) - 130
   d.title:SetWidth(math.max(60, math.min(math.ceil(d.title:GetStringWidth()) + 2, room)))
   local untilText = C.Until(ev.t)
   d.chip.text:SetText(untilText)
@@ -1342,6 +1395,22 @@ function C:RefreshCalendarPage()
   d.missing.text:SetText("|cffff9a8a" .. missing .. " not found|r")
   d.missing:SetWidth(math.ceil(d.missing.text:GetStringWidth()) + 20)
   UI.SetActive(d.missing, state.missing)
+  d.invite:SetScript("OnClick", function(self)
+    local tab = state.tab[ev.id]
+    local team = (tab and tab ~= ALL) and tab or nil
+    local want = C:RaidWanted(ev, team)
+    local label = team or "the whole raid"
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then C:InviteRaid(ev, team) return end
+    MenuUtil.CreateContextMenu(self, function(_, root)
+      root:CreateTitle(team or "Whole raid")
+      root:CreateButton("Invite " .. label .. " (" .. #want .. " online)", function() C:InviteRaid(ev, team) end)
+      root:CreateButton("Sort into their groups", function() C:SortRaid(ev, team) end)
+      if team then
+        root:CreateDivider()
+        root:CreateTitle(team .. "'s groups go into raid groups 1, 2, 3 ...")
+      end
+    end)
+  end)
   d.discord:SetScript("OnClick", function(self)
     local function copyText()
       UI.ShowExport("Copy for Discord", C:RaidDiscordText(ev),
@@ -1350,8 +1419,8 @@ function C:RefreshCalendarPage()
     if not (MenuUtil and MenuUtil.CreateContextMenu) then copyText() return end
     MenuUtil.CreateContextMenu(self, function(_, root)
       root:CreateTitle("Share in Discord")
-      root:CreateButton("Screenshot for Discord", function() C:ShowRaidPoster(ev, true) end)
-      root:CreateButton("Show the raid view (take the screenshot yourself)", function() C:ShowRaidPoster(ev, false) end)
+      root:CreateButton("Copy a screenshot (paste straight into Discord)", function() C:ShowRaidPoster(ev, false) end)
+      root:CreateButton("Save a screenshot to the Screenshots folder", function() C:ShowRaidPoster(ev, true) end)
       root:CreateButton("Copy as text", copyText)
     end)
   end)

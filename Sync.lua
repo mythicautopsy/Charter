@@ -17,6 +17,7 @@ local FIELDS = {
   joined       = { code = "j", scope = "pub", num = true, rule = "officer" },
   main         = { code = "m", scope = "pub",              rule = "self" },
   discord      = { code = "d", scope = "pub", max = 40,    rule = "profile" },
+  did          = { code = "u", scope = "pub", max = 24,    rule = "profile" },   -- Discord user id (Raid-Helper)
   role         = { code = "r", scope = "pub", max = 20,    rule = "profile" },
   plays        = { code = "z", scope = "pub", max = 40,    rule = "profile" },
   gnote        = { code = "g", scope = "pub", max = 150,   rule = "officer" },
