@@ -271,8 +271,8 @@ local function build(p)
   d.edit.tip = "Change the title, date or time. Guildmates get the change."
   d.invite = UI.Button(d, "Invite", 76, 24)
   d.invite.tip = "Invite the players in this team's groups who are online, then sort them into their groups. For the raid leader."
-  d.discord = UI.Button(d, "Share", 80, 24)
-  d.discord.tip = "Share the raid in Discord: a screenshot of the groups, or text to paste."
+  d.discord = UI.Button(d, "Export", 80, 24)
+  d.discord.tip = "Show the raid full screen, ready to screenshot and paste into Discord."
   d.addPlayer = UI.Button(d, "Add player", 96, 24)
   d.addPlayer:SetPoint("TOPRIGHT", -14, -42)
   d.addPlayer.tip = "Add a guild member by name. They start as signed up, not placed; drag them into a group."
@@ -1411,19 +1411,7 @@ function C:RefreshCalendarPage()
       end
     end)
   end)
-  d.discord:SetScript("OnClick", function(self)
-    local function copyText()
-      UI.ShowExport("Copy for Discord", C:RaidDiscordText(ev),
-        "Press Ctrl+C (Cmd+C on Mac) to copy, then paste into your Discord raid channel. The time shows in each reader's own time zone.")
-    end
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then copyText() return end
-    MenuUtil.CreateContextMenu(self, function(_, root)
-      root:CreateTitle("Share in Discord")
-      root:CreateButton("Copy a screenshot (paste straight into Discord)", function() C:ShowRaidPoster(ev, false) end)
-      root:CreateButton("Save a screenshot to the Screenshots folder", function() C:ShowRaidPoster(ev, true) end)
-      root:CreateButton("Copy as text", copyText)
-    end)
-  end)
+  d.discord:SetScript("OnClick", function() C:ShowRaidPoster(ev, false) end)
 
   d.edit:SetScript("OnClick", function() editTime(ev) end)
   d.addSignups:SetScript("OnClick", function() C:ShowEventImport(ev.id) end)
