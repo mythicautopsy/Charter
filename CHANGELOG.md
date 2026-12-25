@@ -13,6 +13,7 @@
 - "Add sign-ups" brings in the rest of Raid-Helper's sign-up list (bench, tentative, late, absent and anyone not placed) without moving anyone who's already in a group. Pasting a new comp into the raid sets everyone's group again.
 - "Add player" adds a guild member by name.
 - Officers can right-click a player in a raid to make them Raid leader, Main tank or Off tank (one raid leader and one main tank per team), and give each healer a tank to heal (or raid healing). Badges show next to names, with a summary of who leads, tanks and heals above the groups. Names with "(RL)", "MT" or "OT" in Raid-Helper are tagged automatically.
+- Players in a raid show their spec icon (or class icon) and, where the column is wide enough, their spec.
 - Each team is its own card: Raid leader, Tanks and Healing (who heals whom, and healers not assigned yet) at the top, then the team's groups. Bench, players not placed and the other sign-ups have their own cards below.
 
 ## 0.3.10

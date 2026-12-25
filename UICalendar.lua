@@ -456,6 +456,39 @@ local function startDrag(l)
   GameTooltip:Hide()
 end
 
+-- Spec icons (Raid-Helper's spec names, per class) --------------------------------------
+local SPEC_ICON = {
+  WARRIOR = { arms = "Ability_Warrior_SavageBlow", fury = "Ability_Warrior_InnerRage", protection = "Ability_Warrior_DefensiveStance" },
+  PALADIN = { holy = "Spell_Holy_HolyBolt", protection = "Spell_Holy_DevotionAura", retribution = "Spell_Holy_AuraOfLight",
+              shockadin = "Spell_Holy_SearingLight" },
+  HUNTER  = { beastmastery = "Ability_Hunter_BeastTaming", marksmanship = "Ability_Marksmanship", survival = "Ability_Hunter_SwiftStrike" },
+  ROGUE   = { assassination = "Ability_Rogue_Eviscerate", combat = "Ability_BackStab", subtlety = "Ability_Stealth" },
+  PRIEST  = { discipline = "Spell_Holy_WordFortitude", holy = "Spell_Holy_GreaterHeal", shadow = "Spell_Shadow_ShadowWordPain",
+              smite = "Spell_Holy_HolySmite" },
+  SHAMAN  = { elemental = "Spell_Nature_Lightning", enhancement = "Spell_Nature_LightningShield", restoration = "Spell_Nature_MagicImmunity" },
+  MAGE    = { arcane = "Spell_Holy_MagicalSentry", fire = "Spell_Fire_FireBolt02", frost = "Spell_Frost_FrostBolt02" },
+  WARLOCK = { affliction = "Spell_Shadow_DeathCoil", demonology = "Spell_Shadow_Metamorphosis", destruction = "Spell_Shadow_RainOfFire" },
+  DRUID   = { balance = "Spell_Nature_StarFall", feral = "Ability_Druid_CatForm", guardian = "Ability_Racial_BearForm",
+              restoration = "Spell_Nature_HealingTouch" },
+}
+
+-- Show a spec icon, or the class icon when the spec isn't known.
+local function setIcon(tex, class, spec)
+  local key = (spec or ""):lower():gsub("[^%a]", "")
+  local file = class and SPEC_ICON[class] and SPEC_ICON[class][key]
+  if file then
+    tex:SetTexture("Interface\\Icons\\" .. file)
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    tex:Show()
+  elseif class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class] then
+    tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+    tex:SetTexCoord(unpack(CLASS_ICON_TCOORDS[class]))
+    tex:Show()
+  else
+    tex:Hide()
+  end
+end
+
 local function nameOf(slot)
   local rec = C:ResolveSignup(slot)
   return rec and C.DisplayName(rec.name) or C.SignupDisplayName(slot)
@@ -516,9 +549,16 @@ local function line(i)
   l.dot:SetSize(6, 6)
   l.dot:SetPoint("LEFT", 5, 0)
   l.dot:SetTexture("Interface\\Buttons\\WHITE8x8")
+  l.icon = l:CreateTexture(nil, "ARTWORK")
+  l.icon:SetSize(14, 14)
+  l.icon:SetPoint("LEFT", 15, 0)
+  l.spec = UI.Text(l, 10, col.muted)
+  l.spec:SetPoint("RIGHT", -3, 0)
+  l.spec:SetJustifyH("RIGHT")
+  l.spec:SetWordWrap(false)
   l.text = UI.Text(l, 12)
-  l.text:SetPoint("LEFT", 15, 0)
-  l.text:SetPoint("RIGHT", -2, 0)
+  l.text:SetPoint("LEFT", 33, 0)
+  l.text:SetPoint("RIGHT", l.spec, "LEFT", -4, 0)
   l.text:SetJustifyH("LEFT")
   l.text:SetWordWrap(false)
   l:SetScript("OnDragStart", startDrag)
@@ -762,6 +802,12 @@ local function fillGroups(ev)
     l.text:SetText(badges .. (mine and GOLD or ("|c" .. hex)) .. name .. "|r"
       .. (rec and "" or (MUTED .. " ?|r")) .. (s.note ~= "" and (MUTED .. " *|r") or ""))
     l.text:SetAlpha(rec and 1 or 0.8)
+    local cls = (rec and rec.class) or (s.cls ~= "" and s.cls) or nil
+    setIcon(l.icon, cls, s.spec)
+    -- the spec's name on the right, when the column has room for it
+    local showSpec = w >= 190 and s.spec ~= ""
+    l.spec:SetText(showSpec and s.spec or "")
+    l.spec:SetWidth(showSpec and 70 or 1)
     l:Show()
   end
 
