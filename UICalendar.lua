@@ -723,7 +723,10 @@ local function fillGroups(ev)
   d.lead:SetWidth(width - 8)
   d.lead:SetText(table.concat(textLines, "\n"))
   d.lead:SetShown(#textLines > 0)
-  if #textLines > 0 then y = math.ceil(d.lead:GetStringHeight()) + 14 end
+  if #textLines > 0 then
+    -- the string's height can read 0 before it's drawn; never less than a line each
+    y = math.max(math.ceil(d.lead:GetStringHeight() or 0), #textLines * 16) + 14
+  end
 
   local function drawSlot(s, x, ly, w)
     nl = nl + 1
@@ -754,8 +757,9 @@ local function fillGroups(ev)
       local short = tk and nameOf(tk):match("^(%S+)") or "raid"
       badges = badges .. " " .. GOOD .. ">" .. short .. "|r"
     end
-    l.text:SetText((mine and GOLD or ("|c" .. hex)) .. name .. "|r" .. (rec and "" or (MUTED .. " ?|r"))
-      .. (s.note ~= "" and (MUTED .. " *|r") or "") .. badges)
+    -- badges go first so a long name can't push them out of sight
+    l.text:SetText((badges ~= "" and (badges:sub(2) .. " ") or "") .. (mine and GOLD or ("|c" .. hex)) .. name .. "|r"
+      .. (rec and "" or (MUTED .. " ?|r")) .. (s.note ~= "" and (MUTED .. " *|r") or ""))
     l.text:SetAlpha(rec and 1 or 0.8)
     l:Show()
   end
