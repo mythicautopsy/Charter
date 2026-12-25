@@ -12,6 +12,7 @@
 - Officers can rearrange a raid: drag a player into another group, onto a player to swap them, or onto Bench. Groups hold 5. Changes go out to guildmates a few seconds after you stop. Alt-click takes a player out of the raid.
 - "Add sign-ups" brings in the rest of Raid-Helper's sign-up list (bench, tentative, late, absent and anyone not placed) without moving anyone who's already in a group. Pasting a new comp into the raid sets everyone's group again.
 - "Add player" adds a guild member by name.
+- Officers can right-click a player in a raid to make them Raid leader, Main tank or Off tank (one raid leader and one main tank per team), and give each healer a tank to heal (or raid healing). Badges show next to names, with a summary of who leads, tanks and heals above the groups. Names with "(RL)", "MT" or "OT" in Raid-Helper are tagged automatically.
 
 ## 0.3.10
 

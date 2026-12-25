@@ -456,6 +456,49 @@ local function startDrag(l)
   GameTooltip:Hide()
 end
 
+local function nameOf(slot)
+  local rec = C:ResolveSignup(slot)
+  return rec and C.DisplayName(rec.name) or C.SignupDisplayName(slot)
+end
+
+-- Officers' right-click: raid leader, tanks, healer assignment, and the rest.
+local function slotMenu(owner, ev, s, rec)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then
+    if rec then C:ShowNameMenu(owner, rec, rec.name) end
+    return
+  end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle(nameOf(s))
+    for _, t in ipairs({ "RL", "MT", "OT" }) do
+      root:CreateCheckbox(C.TAG_LABEL[t], function() return C.HasTag(s, t) end, function() C:ToggleTag(ev, s, t) end)
+    end
+    if s.role == "H" or (s.heals or "") ~= "" then
+      local sub = root:CreateButton("Heals")
+      for _, tk in ipairs(C:TanksFor(ev, s)) do
+        local mark = C.HasTag(tk, "MT") and " (MT)" or (C.HasTag(tk, "OT") and " (OT)" or "")
+        sub:CreateRadio(nameOf(tk) .. mark, function() return s.heals == C.SlotKey(tk) end,
+          function() C:SetHeals(ev, s, tk) end)
+      end
+      sub:CreateRadio("Raid healing", function() return s.heals == "raid" end, function() C:SetHeals(ev, s, "raid") end)
+      sub:CreateRadio("No assignment", function() return (s.heals or "") == "" end, function() C:SetHeals(ev, s, nil) end)
+    end
+    root:CreateDivider()
+    if rec then
+      if not C:IsMine(rec) then
+        root:CreateButton("Whisper", function()
+          local target = rec.online and rec or C:PlayerOnlineChar(rec) or rec
+          local send = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+          if send then send(target.name) end
+        end)
+      end
+      root:CreateButton("Member options...", function() C:ShowNameMenu(owner, rec, rec.name) end)
+    else
+      root:CreateButton("Say who this is...", function() linkPrompt(s) end)
+    end
+    root:CreateButton("Take out of the raid", function() C:RemoveFromRaid(ev, s) end)
+  end)
+end
+
 local function line(i)
   local l = lines[i]
   if l then return l end
@@ -497,6 +540,13 @@ local function line(i)
     if C.ROLE_LABEL[s.role] then what = what .. " · " .. C.ROLE_LABEL[s.role] end
     if what ~= "" then GameTooltip:AddLine(what, 0.8, 0.8, 0.8) end
     if s.note ~= "" then GameTooltip:AddLine("Note: " .. s.note, 0.88, 0.70, 0.32, true) end
+    for _, t in ipairs({ "RL", "MT", "OT" }) do
+      if C.HasTag(s, t) then GameTooltip:AddLine(C.TAG_LABEL[t], 0.88, 0.70, 0.32) end
+    end
+    if current and (s.heals or "") ~= "" then
+      local tk = C:SlotByKey(current, s.heals)
+      GameTooltip:AddLine(s.heals == "raid" and "Raid healing" or ("Heals " .. (tk and nameOf(tk) or "?")), 0.5, 0.82, 0.55)
+    end
     if rec then
       local online = rec.online and rec or C:PlayerOnlineChar(rec)
       if online then
@@ -511,7 +561,7 @@ local function line(i)
       if C:IAmOfficer() then GameTooltip:AddLine("Right-click to say which character this is.", 0.55, 0.58, 0.63) end
     end
     if C:IAmOfficer() then
-      GameTooltip:AddLine("Drag to move (onto a player to swap). Alt-click to take out of the raid.", 0.55, 0.58, 0.63, true)
+      GameTooltip:AddLine("Drag to move (onto a player to swap). Right-click for raid leader, tanks and heals.", 0.55, 0.58, 0.63, true)
     end
     GameTooltip:Show()
   end)
@@ -529,7 +579,9 @@ local function line(i)
       return
     end
     if button == "RightButton" then
-      if rec then
+      if C:IAmOfficer() and current then
+        slotMenu(self, current, s, rec)
+      elseif rec then
         C:ShowNameMenu(self, rec, rec.name)
       elseif C:IAmOfficer() then
         linkPrompt(s)
@@ -629,6 +681,50 @@ local function fillGroups(ev)
   local y = 0
   local nl, nz, nt = 0, 0, 0
 
+  -- who leads, tanks and heals whom, per team
+  if not d.lead then
+    d.lead = UI.Text(d.child, 12, col.soft)
+    d.lead:SetPoint("TOPLEFT", 4, 0)
+    d.lead:SetJustifyH("LEFT")
+    d.lead:SetWordWrap(true)
+    d.lead:SetSpacing(3)
+  end
+  local teams, order = {}, {}
+  for _, s in ipairs(ev.slots) do
+    if s.st == "" and ((s.tag or "") ~= "" or (s.heals or "") ~= "") then
+      local tn = s.team or ""
+      if not teams[tn] then
+        teams[tn] = { RL = {}, MT = {}, OT = {}, heals = {} }
+        order[#order + 1] = tn
+      end
+      local t = teams[tn]
+      for _, tag in ipairs({ "RL", "MT", "OT" }) do
+        if C.HasTag(s, tag) then t[tag][#t[tag] + 1] = nameOf(s) end
+      end
+      if (s.heals or "") ~= "" then
+        local tk = C:SlotByKey(ev, s.heals)
+        t.heals[#t.heals + 1] = nameOf(s) .. " > " .. (s.heals == "raid" and "raid" or (tk and nameOf(tk) or "?"))
+      end
+    end
+  end
+  table.sort(order)
+  local textLines = {}
+  for _, tn in ipairs(order) do
+    local t, bits = teams[tn], {}
+    if #t.RL > 0 then bits[#bits + 1] = GOLD .. "Raid leader|r " .. table.concat(t.RL, ", ") end
+    if #t.MT > 0 then bits[#bits + 1] = GOLD .. "Main tank|r " .. table.concat(t.MT, ", ") end
+    if #t.OT > 0 then bits[#bits + 1] = GOLD .. "Off tanks|r " .. table.concat(t.OT, ", ") end
+    if #t.heals > 0 then bits[#bits + 1] = GOOD .. "Heals|r " .. table.concat(t.heals, ", ") end
+    textLines[#textLines + 1] = (tn ~= "" and (tn .. ": ") or "") .. table.concat(bits, MUTED .. "  ·  |r")
+  end
+  if #textLines == 0 and officer then
+    textLines[1] = MUTED .. "Right-click a player to set the raid leader, main and off tanks, and who each healer heals.|r"
+  end
+  d.lead:SetWidth(width - 8)
+  d.lead:SetText(table.concat(textLines, "\n"))
+  d.lead:SetShown(#textLines > 0)
+  if #textLines > 0 then y = math.ceil(d.lead:GetStringHeight()) + 14 end
+
   local function drawSlot(s, x, ly, w)
     nl = nl + 1
     local l = line(nl)
@@ -649,8 +745,17 @@ local function fillGroups(ev)
     local dc = rec and (online and col.good or col.border) or col.bad
     l.dot:SetVertexColor(dc[1], dc[2], dc[3], 1)
     local mine = rec and C:IsMine(rec)
+    local badges = ""
+    for _, t in ipairs({ "RL", "MT", "OT" }) do
+      if C.HasTag(s, t) then badges = badges .. " " .. GOLD .. t .. "|r" end
+    end
+    if (s.heals or "") ~= "" then
+      local tk = s.heals ~= "raid" and C:SlotByKey(ev, s.heals)
+      local short = tk and nameOf(tk):match("^(%S+)") or "raid"
+      badges = badges .. " " .. GOOD .. ">" .. short .. "|r"
+    end
     l.text:SetText((mine and GOLD or ("|c" .. hex)) .. name .. "|r" .. (rec and "" or (MUTED .. " ?|r"))
-      .. (s.note ~= "" and (MUTED .. " *|r") or ""))
+      .. (s.note ~= "" and (MUTED .. " *|r") or "") .. badges)
     l.text:SetAlpha(rec and 1 or 0.8)
     l:Show()
   end

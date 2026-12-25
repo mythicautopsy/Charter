@@ -176,6 +176,9 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   a comp sets groups (and unplaces anyone missing from it), a sign-up list
   only adds people and updates status of the unplaced. EventChanged sends
   the whole raid 3 s after the last change.
+- Raid roles: slot.tag ("RL,MT,OT" list; RL and MT unique per team),
+  slot.heals = tank's SlotKey (Discord id, else "n:"..name) or "raid";
+  wire fields 11-12. Auto-tag from " RL "/" MT "/" OT " in name or note.
 - JSON reader: check for an empty value before the general string pattern
   (the lazy pattern ran into the next field).
 - Cohort (separate raid addon) is being folded into Charter later; its group

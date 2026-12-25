@@ -11,12 +11,13 @@
 --   rhLinks[discordUserId] = member guid (an officer's "this is who it is")
 -- slot = { u = discord user id, raw = Raid-Helper name, c = character name
 --          ("" if not found), cls, spec, role (T/H/M/R), grp, team, note,
---          st = status ("" or Bench / Tentative / Late / Absent) }
+--          st = status ("" or Bench / Tentative / Late / Absent),
+--          tag = "RL", "MT", "OT" (comma list), heals = tank's slot key or "raid" }
 --
 -- Wire (scope "ev", GUILD; only accepted from officers):
 --   E: E, sender, "ev", id, t, updated, title, by, groups ("1:Team A;2:Team A;..")
 --      then one record per slot:
---      u, raw, c, cls, spec, role, grp, team, note, st
+--      u, raw, c, cls, spec, role, grp, team, note, st, tag, heals
 --   X: X, sender, "ev", id, updated                 (removed)
 --   Q: Q, sender, "ev", newest updated the sender has (asks officers for raids)
 local _, C = ...
@@ -286,6 +287,18 @@ function C:MatchSlots(ev)
       end
     end
     s.paren, s.angle = nil, nil
+    -- "(RL)", "MT" or "OT" in the Raid-Helper name or note
+    if not s.tag or s.tag == "" then
+      local text = " " .. (s.raw or "") .. " " .. (s.note or "") .. " "
+      local tags = {}
+      for _, t in ipairs({ "RL", "MT", "OT" }) do
+        if text:find("[^%a]" .. t .. "[^%a]") then tags[#tags + 1] = t end
+      end
+      s.tag = table.concat(tags, ",")
+      -- a note that only said "RL" is now the tag
+      local bare = (s.note or ""):upper():gsub("[^%a,]", "")
+      if bare == "RL" or bare == "MT" or bare == "OT" then s.note = "" end
+    end
   end
 end
 
@@ -335,7 +348,7 @@ function C:SendEvent(ev)
     tostring(ev.updated or 0), c(ev.title, 60), c(ev.by, 40), C.EncodeGroups(ev.groups) }, F)
   for _, s in ipairs(ev.slots) do
     body = body .. R .. table.concat({ c(s.u, 24), c(s.raw, 60), c(s.c, 40), c(s.cls, 12), c(s.spec, 20),
-      c(s.role, 1), tostring(s.grp or ""), c(s.team, 30), c(s.note, 40), c(s.st, 12) }, F)
+      c(s.role, 1), tostring(s.grp or ""), c(s.team, 30), c(s.note, 40), c(s.st, 12), c(s.tag, 12), c(s.heals, 40) }, F)
   end
   lastSent[ev.id] = GetTime()
   self:Send(body, "GUILD")
@@ -455,6 +468,7 @@ function C:OnEventMessage(kind, h, parts, senderRec)
       ev.slots[#ev.slots + 1] = {
         u = r[1] or "", raw = r[2], c = r[3] or "", cls = r[4] or "", spec = r[5] or "", role = r[6] or "",
         grp = tonumber(r[7] or ""), team = (r[8] ~= "" and r[8]) or nil, note = r[9] or "", st = r[10] or "",
+        tag = r[11] or "", heals = r[12] or "",
       }
     end
   end
@@ -574,6 +588,7 @@ local function slotKey(s)
   if s.u and s.u ~= "" then return s.u end
   return "n:" .. C.NameKey((s.c ~= "" and s.c) or s.raw or "")
 end
+C.SlotKey = slotKey
 
 -- Fold a new paste into a raid that already exists. A comp (players with
 -- groups) sets everyone's group; a sign-up list adds the people who aren't
@@ -664,6 +679,63 @@ function C:MoveSlot(ev, s, dest)
   end
   self:EventChanged(ev)
   return true
+end
+
+-- Roles in the raid ------------------------------------------------------------------
+
+C.TAG_LABEL = { RL = "Raid leader", MT = "Main tank", OT = "Off tank" }
+
+function C.HasTag(s, tag)
+  return ((s.tag or "") .. ","):find(tag .. ",", 1, true) ~= nil
+end
+
+-- One raid leader and one main tank per team (or per raid with no teams).
+function C:ToggleTag(ev, s, tag)
+  if not self:IAmOfficer() then return end
+  local function set(x, t, want)
+    local parts = {}
+    for part in (x.tag or ""):gmatch("[^,]+") do if part ~= t then parts[#parts + 1] = part end end
+    if want then parts[#parts + 1] = t end
+    x.tag = table.concat(parts, ",")
+  end
+  local on = not C.HasTag(s, tag)
+  if on then
+    if tag == "RL" or tag == "MT" then
+      for _, x in ipairs(ev.slots) do
+        if x ~= s and (x.team or "") == (s.team or "") then set(x, tag, false) end
+      end
+    end
+    -- a main tank isn't also an off tank
+    if tag == "MT" then set(s, "OT", false) elseif tag == "OT" then set(s, "MT", false) end
+  end
+  set(s, tag, on)
+  self:EventChanged(ev)
+end
+
+-- target: a tank's slot, "raid", or nil to clear
+function C:SetHeals(ev, s, target)
+  if not self:IAmOfficer() then return end
+  s.heals = (target == "raid" and "raid") or (target and slotKey(target)) or ""
+  self:EventChanged(ev)
+end
+
+function C:SlotByKey(ev, key)
+  if not key or key == "" or key == "raid" then return nil end
+  for _, x in ipairs(ev.slots) do if slotKey(x) == key then return x end end
+end
+
+-- Tanks a healer in this team could be given: marked tanks first, then the rest.
+function C:TanksFor(ev, s)
+  local marked, others = {}, {}
+  for _, x in ipairs(ev.slots) do
+    if x ~= s and x.st == "" and (x.team or "") == (s.team or "") then
+      if C.HasTag(x, "MT") then table.insert(marked, 1, x)
+      elseif C.HasTag(x, "OT") then marked[#marked + 1] = x
+      elseif x.role == "T" then others[#others + 1] = x end
+    end
+  end
+  for _, x in ipairs(others) do marked[#marked + 1] = x end
+  return marked
 end
 
 function C:RemoveFromRaid(ev, s)
