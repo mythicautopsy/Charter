@@ -232,7 +232,7 @@ end
 
 -- Read-only text the player can copy (export).
 local export
-function UI.ShowExport(title, text)
+function UI.ShowExport(title, text, hintText)
   if not export then
     export = UI.Box(UIParent, col.bg, col.gold)
     export:SetFrameStrata("DIALOG")
@@ -243,7 +243,7 @@ function UI.ShowExport(title, text)
     export.title:SetPoint("TOPLEFT", 16, -14)
     local hint = UI.Text(export, 11, col.muted)
     hint:SetPoint("TOPLEFT", 16, -34)
-    hint:SetText("Press Ctrl+C (Cmd+C on Mac) to copy, then paste into Google Sheets or Excel.")
+    export.hint = hint
     local well = UI.Box(export, col.well)
     well:SetPoint("TOPLEFT", 16, -56)
     well:SetPoint("BOTTOMRIGHT", -16, 52)
@@ -265,6 +265,7 @@ function UI.ShowExport(title, text)
     _G.CharterExport = export
   end
   export.title:SetText(title)
+  export.hint:SetText(hintText or "Press Ctrl+C (Cmd+C on Mac) to copy, then paste into Google Sheets or Excel.")
   export.edit:SetText(text)
   export:Show()
   export.edit:SetFocus()
@@ -280,7 +281,7 @@ local win
 local TABS = {
   { key = "roster",   label = "Roster" },
   { key = "professions", label = "Professions" },
-  { key = "calendar", label = "Calendar" },
+  { key = "calendar", label = "Raid Calendar" },
   { key = "overview", label = "Overview" },
   { key = "log",      label = "Log",      officer = true },
   { key = "settings", label = "Settings" },

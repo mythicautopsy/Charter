@@ -6,7 +6,7 @@ local _, C = ...
 local UI = C.UI
 local col = UI.colors
 
-local LIST_X, LIST_W = 24, 250
+local LIST_X, LIST_W = 24, 180
 local AREA_X = LIST_X + LIST_W + 20
 local ROW_H = 46          -- a raid in the list
 local LINE_H = 18         -- a player in a group
@@ -14,7 +14,7 @@ local GROUP_W_MIN = 132
 local GOLD, MUTED, GOOD = "|cffe0b252", "|cff8d93a0", "|cff7fd18b"
 
 local page
-local state = { selected = nil }
+local state = { selected = nil, missing = false }
 local rows, lines = {}, {}
 
 -- Import dialog --------------------------------------------------------------------------
@@ -233,38 +233,50 @@ local function build(p)
   d:SetPoint("TOPLEFT", AREA_X, -12)
   d:SetPoint("BOTTOMRIGHT", -16, 16)
   p.detail = d
+  -- line 1: title and a countdown badge; line 2: when, who, updated;
+  -- line 3: your spot, players, online, and who isn't found
   d.title = UI.Text(d, 16)
-  d.title:SetPoint("TOPLEFT", 16, -14)
+  d.title:SetPoint("TOPLEFT", 16, -15)
   d.title:SetJustifyH("LEFT")
   d.title:SetWordWrap(false)
-  d.when = UI.Text(d, 12, col.soft)
-  d.when:SetPoint("TOPLEFT", 16, -38)
-  d.when:SetPoint("RIGHT", -16, 0)
+  d.chip = UI.Box(d, col.panel, col.gold)
+  d.chip:SetHeight(20)
+  d.chip:SetPoint("LEFT", d.title, "RIGHT", 10, 0)
+  d.chip.text = UI.Text(d.chip, 11, col.gold)
+  d.chip.text:SetPoint("CENTER")
+  d.when = UI.Text(d, 11, col.muted)
+  d.when:SetPoint("TOPLEFT", 16, -40)
   d.when:SetJustifyH("LEFT")
   d.when:SetWordWrap(false)
   d.me = UI.Text(d, 12, col.gold)
-  d.me:SetPoint("TOPLEFT", 16, -58)
+  d.me:SetPoint("TOPLEFT", 16, -63)
   d.me:SetJustifyH("LEFT")
   d.me:SetWordWrap(false)
-  d.counts = UI.Text(d, 11, col.muted)
-  d.counts:SetPoint("TOPLEFT", 16, -78)
-  d.counts:SetPoint("RIGHT", -16, 0)
+  d.counts = UI.Text(d, 12, col.soft)
+  d.counts:SetPoint("LEFT", d.me, "RIGHT", 0, 0)
   d.counts:SetJustifyH("LEFT")
   d.counts:SetWordWrap(false)
+  d.missing = UI.Button(d, "", 120, 20, "chip")
+  d.missing:SetPoint("LEFT", d.counts, "RIGHT", 10, 0)
+  d.missing.tip = "Highlight the players Charter couldn't find in the guild. Right-click each one to say who they are."
+  d.missing:SetScript("OnClick", function()
+    state.missing = not state.missing
+    C:RefreshCalendarPage()
+  end)
 
   d.remove = UI.Button(d, "Remove", 80, 24)
   d.remove:SetPoint("TOPRIGHT", -14, -12)
   d.edit = UI.Button(d, "Change time", 104, 24)
   d.edit:SetPoint("RIGHT", d.remove, "LEFT", -6, 0)
   d.edit.tip = "Change the title, date or time. Guildmates get the change."
-  d.title:SetPoint("RIGHT", d.edit, "LEFT", -10, 0)
+  d.discord = UI.Button(d, "Copy for Discord", 128, 24)
+  d.discord.tip = "Teams, groups, raid leader, tanks and healing as text to paste in Discord. The time shows in each reader's own time zone."
   d.addPlayer = UI.Button(d, "Add player", 96, 24)
-  d.addPlayer:SetPoint("TOPRIGHT", -14, -52)
+  d.addPlayer:SetPoint("TOPRIGHT", -14, -42)
   d.addPlayer.tip = "Add a guild member by name. They start as signed up, not placed; drag them into a group."
   d.addSignups = UI.Button(d, "Add sign-ups", 104, 24)
   d.addSignups:SetPoint("RIGHT", d.addPlayer, "LEFT", -6, 0)
   d.addSignups.tip = "Paste the event's sign-ups from Raid-Helper to bring in bench, tentative, late and absent players. Everyone placed keeps their spot."
-  d.me:SetPoint("RIGHT", d.addSignups, "LEFT", -10, 0)
 
   d.empty = UI.Text(d, 12, col.muted)
   d.empty:SetPoint("TOPLEFT", 16, -16)
@@ -273,7 +285,7 @@ local function build(p)
   d.empty:SetWordWrap(true)
 
   local scroll = CreateFrame("ScrollFrame", "CharterCalendarScroll", d, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 10, -100)
+  scroll:SetPoint("TOPLEFT", 10, -90)
   scroll:SetPoint("BOTTOMRIGHT", -30, 10)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(200, 10)
@@ -385,6 +397,7 @@ local function zone(i)
   z.label = UI.Text(z, 11, col.muted)
   z.label:SetPoint("TOPLEFT", 6, -4)
   z.label:SetJustifyH("LEFT")
+  z.empties = {}
   z.count = UI.Text(z, 10, col.muted)
   z.count:SetPoint("TOPRIGHT", -6, -5)
   z.count:SetJustifyH("RIGHT")
@@ -732,6 +745,14 @@ local function card(i)
   return c
 end
 
+-- role icons from the game's group finder, inline in text
+local ROLE_TEX = "|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:14:14:0:0:64:64:"
+local ROLE_ICON = {
+  T = ROLE_TEX .. "0:19:22:41|t",
+  H = ROLE_TEX .. "20:39:1:20|t",
+  D = ROLE_TEX .. "20:39:22:41|t",
+}
+
 local function coloredName(slot)
   local rec = C:ResolveSignup(slot)
   local cls = rec and rec.class or (slot.cls ~= "" and slot.cls) or nil
@@ -801,7 +822,11 @@ local function fillGroups(ev)
     -- badges go first so a long name can't push them out of sight
     l.text:SetText(badges .. (mine and GOLD or ("|c" .. hex)) .. name .. "|r"
       .. (rec and "" or (MUTED .. " ?|r")) .. (s.note ~= "" and (MUTED .. " *|r") or ""))
-    l.text:SetAlpha(rec and 1 or 0.8)
+    -- offline players fade; "not found" mode fades everyone who was found
+    local alpha = rec and (online and 1 or 0.5) or 0.85
+    if state.missing then alpha = rec and 0.2 or 1 end
+    l.text:SetAlpha(alpha)
+    l.icon:SetAlpha(alpha)
     local cls = (rec and rec.class) or (s.cls ~= "" and s.cls) or nil
     setIcon(l.icon, cls, s.spec)
     -- the spec's name on the right, when the column has room for it
@@ -820,7 +845,19 @@ local function fillGroups(ev)
     local n = 0
     for _, zd in ipairs(sec.zones) do n = n + #zd.slots end
     c.title:SetText(sec.name ~= "" and sec.name or "Groups")
-    c.sub:SetText(n .. (n == 1 and " player" or " players"))
+    if sec.isTeam then
+      local r = { T = 0, H = 0, M = 0, R = 0 }
+      for _, zd in ipairs(sec.zones) do
+        for _, sl in ipairs(zd.slots) do if r[sl.role] then r[sl.role] = r[sl.role] + 1 end end
+      end
+      -- short on tanks (under 2) or healers (under one per 5 players) shows red
+      local function num(v, low) return (low and "|cffff9a8a" or "|cffe8e6e1") .. v .. "|r" end
+      c.sub:SetText(ROLE_ICON.T .. " " .. num(r.T, r.T < 2) .. "   " .. ROLE_ICON.H .. " " .. num(r.H, r.H < math.ceil(n / 5))
+        .. "   " .. ROLE_ICON.D .. " " .. num(r.M, false) .. " melee  " .. num(r.R, false) .. " ranged"
+        .. MUTED .. "   ·   " .. n .. " players|r")
+    else
+      c.sub:SetText(n .. (n == 1 and " player" or " players"))
+    end
     local cy = 34
 
     -- who leads, tanks and heals in this team
@@ -899,6 +936,7 @@ local function fillGroups(ev)
       z.label:SetText(zd.title)
       z.count:SetText(zd.cap and (#zd.slots .. "/" .. zd.cap) or #zd.slots)
       z:ClearAllPoints()
+      for _, e in ipairs(z.empties) do e:Hide() e.text:Hide() end
       if zd.wide then
         if colIdx > 0 then rowTop, rowH, colIdx = rowTop + rowH + 8, 0, 0 end
         local rowsN = math.max(1, math.ceil(#zd.slots / perRow))
@@ -921,6 +959,31 @@ local function fillGroups(ev)
         z:SetSize(gw - 4, h)
         for i, s in ipairs(zd.slots) do
           drawSlot(s, x + 2, rowTop + 20 + (i - 1) * LINE_H, gw - 8)
+        end
+        -- open spots, so it's clear where a player can go
+        for i = 1, 5 do
+          local e = z.empties[i]
+          local spot = #zd.slots + i
+          if zd.cap and spot <= zd.cap then
+            if not e then
+              e = z:CreateTexture(nil, "BORDER")
+              e:SetColorTexture(col.border[1], col.border[2], col.border[3], 0.35)
+              e.text = UI.Text(z, 11, col.muted)
+              e.text:SetText("empty")
+              e.text:SetAlpha(0.6)
+              z.empties[i] = e
+            end
+            e:ClearAllPoints()
+            e:SetPoint("TOPLEFT", 4, -(20 + (spot - 1) * LINE_H + 2))
+            e:SetSize(gw - 12, LINE_H - 4)
+            e.text:ClearAllPoints()
+            e.text:SetPoint("LEFT", e, "LEFT", 11, 0)
+            e:Show()
+            e.text:Show()
+          elseif e then
+            e:Hide()
+            e.text:Hide()
+          end
         end
         z:Show()
         rowH = math.max(rowH, h)
@@ -960,29 +1023,35 @@ function C:RefreshCalendarPage()
 
   local d = page.detail
   local ev = state.selected and events[state.selected]
-  for _, part in ipairs({ d.title, d.when, d.me, d.counts, d.scroll }) do part:SetShown(ev ~= nil) end
+  for _, part in ipairs({ d.title, d.chip, d.when, d.me, d.counts, d.scroll, d.discord }) do part:SetShown(ev ~= nil) end
   current = ev
   for _, b in ipairs({ d.edit, d.remove, d.addPlayer, d.addSignups }) do b:SetShown(ev ~= nil and officer) end
-  if not officer then d.me:SetPoint("RIGHT", d, "RIGHT", -16, 0) end
+  d.discord:ClearAllPoints()
+  if officer then d.discord:SetPoint("RIGHT", d.edit, "LEFT", -6, 0) else d.discord:SetPoint("TOPRIGHT", -14, -12) end
+  if not ev then d.missing:Hide() end
   d.empty:SetShown(ev == nil)
   if not ev then
     d.empty:SetText("Raids from Raid-Helper show here with their teams and groups.")
     return
   end
+  -- title, as wide as it can be next to the countdown and the buttons
+  d.title:SetWidth(0)
   d.title:SetText(ev.title ~= "" and ev.title or "Raid")
-  d.when:SetText(C.EventWhen(ev.t, true) .. MUTED .. " (your time) · " .. C.Until(ev.t)
-    .. ((ev.by and ev.by ~= "") and (" · from " .. C.DisplayName(ev.by)) or "") .. " · updated " .. C.Ago(ev.updated) .. "|r")
+  local room = (d:GetWidth() or 600) - 32 - (officer and 330 or 140) - 130
+  d.title:SetWidth(math.max(60, math.min(math.ceil(d.title:GetStringWidth()) + 2, room)))
+  local untilText = C.Until(ev.t)
+  d.chip.text:SetText(untilText)
+  d.chip:SetWidth(math.ceil(d.chip.text:GetStringWidth()) + 16)
+  d.chip:SetShown(untilText ~= "")
+  d.when:SetText(C.EventWhen(ev.t, true) .. " (your time)"
+    .. ((ev.by and ev.by ~= "") and ("  ·  from " .. C.DisplayName(ev.by)) or "") .. "  ·  updated " .. C.Ago(ev.updated))
   local mine = self:MySlot(ev)
-  d.me:SetText(mine and ("You're in " .. C.SlotPlace(mine) .. (mine.spec ~= "" and (" as " .. mine.spec) or "") .. ".")
-    or (MUTED .. "You're not in this raid.|r"))
+  d.me:SetText(mine and ("You're in " .. C.SlotPlace(mine) .. (mine.spec ~= "" and (" as " .. mine.spec) or "") .. "  ·  ")
+    or (MUTED .. "You're not in this raid  ·  |r"))
 
-  local roles, found, online = { T = 0, H = 0, M = 0, R = 0 }, 0, 0
-  local inRaid = 0
+  local found, online, inRaid = 0, 0, 0
   for _, s in ipairs(ev.slots) do
-    if s.st == "" then
-      inRaid = inRaid + 1
-      if roles[s.role] then roles[s.role] = roles[s.role] + 1 end
-    end
+    if s.st == "" and s.grp then inRaid = inRaid + 1 end
     local rec = self:ResolveSignup(s)
     if rec then
       found = found + 1
@@ -990,9 +1059,16 @@ function C:RefreshCalendarPage()
     end
   end
   local missing = #ev.slots - found
-  d.counts:SetText(inRaid .. " players · " .. roles.T .. " tanks · " .. roles.H .. " healers · " .. roles.M .. " melee · "
-    .. roles.R .. " ranged · " .. online .. " online now"
-    .. (missing > 0 and (" · |cffff9a8a" .. missing .. " not found in the guild|r") or ""))
+  d.counts:SetText(inRaid .. " in groups  ·  " .. #ev.slots .. " signed  ·  " .. GOOD .. online .. " online|r")
+  if missing == 0 then state.missing = false end
+  d.missing:SetShown(missing > 0)
+  d.missing.text:SetText("|cffff9a8a" .. missing .. " not found|r")
+  d.missing:SetWidth(math.ceil(d.missing.text:GetStringWidth()) + 20)
+  UI.SetActive(d.missing, state.missing)
+  d.discord:SetScript("OnClick", function()
+    UI.ShowExport("Copy for Discord", C:RaidDiscordText(ev),
+      "Press Ctrl+C (Cmd+C on Mac) to copy, then paste into your Discord raid channel.")
+  end)
 
   d.edit:SetScript("OnClick", function() editTime(ev) end)
   d.addSignups:SetScript("OnClick", function() C:ShowEventImport(ev.id) end)

@@ -2,7 +2,7 @@
 
 ## 0.3.11
 
-- New Calendar tab for guild raids from Raid-Helper. An officer clicks Import, pastes the JSON from Raid-Helper's comp tool (or an event's sign-ups), and picks the date and time. Charter sends the raid to guildmates running Charter, so only one officer needs to paste. Pasting the same raid again updates it.
+- New Raid Calendar tab for guild raids from Raid-Helper. An officer clicks Import, pastes the JSON from Raid-Helper's comp tool (or an event's sign-ups), and picks the date and time. Charter sends the raid to guildmates running Charter, so only one officer needs to paste. Pasting the same raid again updates it.
 - Each raid shows its teams and groups (for example Team A, groups 1 to 4), every player in their class colour with an online dot, plus counts of tanks, healers, melee and ranged. Your own spot is highlighted, and the raid list shows which team and group you're in.
 - Raid-Helper names are matched to guild members: "Nick <Character Name>", "Nick (Character Name)" or a first name that only one member has. Notes like "*sat only" are kept. Officers can right-click anyone not found and say which character they are; Charter remembers that for later imports.
 - Click a player to whisper them (or their online alt); right-click for the usual menu.
@@ -13,6 +13,8 @@
 - "Add sign-ups" brings in the rest of Raid-Helper's sign-up list (bench, tentative, late, absent and anyone not placed) without moving anyone who's already in a group. Pasting a new comp into the raid sets everyone's group again.
 - "Add player" adds a guild member by name.
 - Officers can right-click a player in a raid to make them Raid leader, Main tank or Off tank (one raid leader and one main tank per team), and give each healer a tank to heal (or raid healing). Badges show next to names, with a summary of who leads, tanks and heals above the groups. Names with "(RL)", "MT" or "OT" in Raid-Helper are tagged automatically.
+- Raid Calendar layout: a narrower raid list so the groups get more room; a shorter header with a countdown badge; each team card shows its tanks, healers, melee and ranged (red when a team is short on tanks or healers); offline players are faded; open spots in groups show as "empty"; a "not found" button highlights the players Charter couldn't match.
+- Copy for Discord: the raid as text to paste in your Discord raid channel (teams, groups, raid leader, tanks, healing, bench and the rest), with the time shown in each reader's own time zone.
 - Players in a raid show their spec icon (or class icon) and, where the column is wide enough, their spec.
 - Each team is its own card: Raid leader, Tanks and Healing (who heals whom, and healers not assigned yet) at the top, then the team's groups. Bench, players not placed and the other sign-ups have their own cards below.
 

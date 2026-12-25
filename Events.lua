@@ -760,6 +760,95 @@ function C:AddToRaid(ev, rec)
   return true
 end
 
+-- Copy for Discord ---------------------------------------------------------------------
+-- Discord's <t:...> timestamps show the time in each reader's own time zone.
+function C:RaidDiscordText(ev)
+  local out = {}
+  local function name(s)
+    local rec = self:ResolveSignup(s)
+    return rec and self.DisplayName(rec.name) or C.SignupDisplayName(s)
+  end
+  local function tagged(s)
+    local t = {}
+    for _, tag in ipairs({ "RL", "MT", "OT" }) do if C.HasTag(s, tag) then t[#t + 1] = tag end end
+    return (#t > 0 and ("**" .. table.concat(t, "/") .. "** ") or "") .. name(s)
+  end
+  local title = (ev.title and ev.title ~= "") and ev.title or "Raid"
+  if ev.t and ev.t > 0 then
+    out[#out + 1] = "**" .. title .. "** - <t:" .. ev.t .. ":F> (<t:" .. ev.t .. ":R>)"
+  else
+    out[#out + 1] = "**" .. title .. "**"
+  end
+
+  -- groups, team by team
+  local nums = {}
+  for n in pairs(ev.groups or {}) do nums[#nums + 1] = n end
+  for _, s in ipairs(ev.slots) do
+    if s.grp and not (ev.groups and ev.groups[s.grp]) then nums[#nums + 1] = s.grp end
+  end
+  table.sort(nums)
+  local teams, order, seenNum = {}, {}, {}
+  for _, n in ipairs(nums) do
+    if not seenNum[n] then
+      seenNum[n] = true
+      local team = (ev.groups and ev.groups[n]) or ""
+      if team == "" then
+        for _, s in ipairs(ev.slots) do if s.grp == n and s.team then team = s.team break end end
+      end
+      if not teams[team] then
+        teams[team] = {}
+        order[#order + 1] = team
+      end
+      table.insert(teams[team], n)
+    end
+  end
+  for _, team in ipairs(order) do
+    out[#out + 1] = ""
+    if team ~= "" then out[#out + 1] = "__**" .. team .. "**__" end
+    local rl, tanks, heals = {}, {}, {}
+    local groupLines = {}
+    for _, n in ipairs(teams[team]) do
+      local names = {}
+      for _, s in ipairs(ev.slots) do
+        if s.grp == n and s.st == "" then
+          names[#names + 1] = tagged(s)
+          if C.HasTag(s, "RL") then rl[#rl + 1] = name(s) end
+          if C.HasTag(s, "MT") then table.insert(tanks, 1, "MT " .. name(s)) end
+          if C.HasTag(s, "OT") then tanks[#tanks + 1] = "OT " .. name(s) end
+          if (s.heals or "") ~= "" then
+            local tk = self:SlotByKey(ev, s.heals)
+            heals[#heals + 1] = name(s) .. " > " .. (s.heals == "raid" and "raid" or (tk and name(tk) or "?"))
+          end
+        end
+      end
+      if #names > 0 then groupLines[#groupLines + 1] = "**Group " .. n .. ":** " .. table.concat(names, ", ") end
+    end
+    if #rl > 0 then out[#out + 1] = "Raid leader: " .. table.concat(rl, ", ") end
+    if #tanks > 0 then out[#out + 1] = "Tanks: " .. table.concat(tanks, ", ") end
+    if #heals > 0 then out[#out + 1] = "Healing: " .. table.concat(heals, ", ") end
+    for _, l in ipairs(groupLines) do out[#out + 1] = l end
+  end
+
+  -- everyone not in a group
+  local rest = {
+    { "Bench", function(s) return s.st == "Bench" end },
+    { "Signed up, not placed", function(s) return not s.grp and s.st == "" end },
+    { "Tentative", function(s) return s.st == "Tentative" end },
+    { "Late", function(s) return s.st == "Late" end },
+    { "Absent", function(s) return s.st == "Absent" end },
+  }
+  local first = true
+  for _, r in ipairs(rest) do
+    local names = {}
+    for _, s in ipairs(ev.slots) do if r[2](s) then names[#names + 1] = name(s) end end
+    if #names > 0 then
+      if first then out[#out + 1] = "" first = false end
+      out[#out + 1] = "**" .. r[1] .. ":** " .. table.concat(names, ", ")
+    end
+  end
+  return table.concat(out, "\n")
+end
+
 function C.SlotPlace(s)
   local bits = {}
   if s.team and s.team ~= "" then bits[#bits + 1] = s.team end
