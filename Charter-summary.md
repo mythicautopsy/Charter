@@ -196,11 +196,11 @@ manager for WoW Forever; Roster Forge — UI proof of concept).
   optimiser / attendance ideas would build on this data.
 
 ## Changes
-### 0.3.11 (not released yet)
+### 0.3.11 (released 25 Dec 2026 with 0.3.10's changes)
 - Calendar tab (UICalendar.lua) and Events.lua; see "Raid calendar".
   Tab order: roster, professions, calendar, overview, log, settings.
 
-### 0.3.10 (not released yet)
+### 0.3.10 (released as part of 0.3.11)
 - Roster: state.online -> state.offline ("Show offline" chip); charPasses
   requires online unless offline or inactive is on. Profession cycler
   removed (state.prof gone); headers at -64, rows at -84.

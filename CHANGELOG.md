@@ -2,28 +2,27 @@
 
 ## 0.3.11
 
-- New Raid Calendar tab for guild raids from Raid-Helper. An officer clicks Import, pastes the JSON from Raid-Helper's comp tool (or an event's sign-ups), and picks the date and time. Charter sends the raid to guildmates running Charter, so only one officer needs to paste. Pasting the same raid again updates it.
-- Each raid shows its teams and groups (for example Team A, groups 1 to 4), every player in their class colour with an online dot, plus counts of tanks, healers, melee and ranged. Your own spot is highlighted, and the raid list shows which team and group you're in.
-- Raid-Helper names are matched to guild members: "Nick <Character Name>", "Nick (Character Name)" or a first name that only one member has. Notes like "*sat only" are kept. Officers can right-click anyone not found and say which character they are; Charter remembers that for later imports.
-- Click a player to whisper them (or their online alt); right-click for the usual menu.
-- Officers can change a raid's time or remove it. Times are entered in your local time and every guildmate sees them in theirs.
-- If you're in a raid starting within 12 hours, Charter reminds you at login with your team and group.
+New **Raid Calendar** tab for guild raids from Raid-Helper.
+
+Importing
+- An officer clicks Import, pastes the JSON from Raid-Helper's comp tool and picks the date and time. Charter sends the raid to everyone running Charter, so only one officer needs to paste. Times show in each player's own time zone.
+- "Add sign-ups" brings in the rest of the event's sign-ups (bench, tentative, late, absent, not placed) without moving anyone. Pasting a new comp updates everyone's groups. "Add player" adds a guild member by name.
+- Raid-Helper names are matched to guild members ("Nick <Character>", "Nick (Character)", or a first name only one member has). Charter then remembers each player's Discord account, so later imports by any officer find them. Officers can fix a wrong match ("This is someone else..."), and anyone can pick "This is me" on their own sign-up.
+
+The raid view
+- Team tabs for raids with several teams, plus "All teams". Each team card shows its tanks, healers, melee and ranged (red when short), its raid leader, tanks and who each healer heals, then its groups.
+- Players show their spec icon, class colour and spec; offline players are faded; open spots show as "empty". Groups show icons for Shaman totems, Battle Shout and Leader of the Pack.
+- A countdown to the raid, your own spot highlighted, and a "not found" button that highlights players Charter couldn't match.
+
+Officers
+- Drag players between groups, onto someone to swap, or onto Bench (hold over a team's tab to move them to that team). Right-click for Raid leader, Main tank, Off tank and healer assignments ("(RL)", "MT" and "OT" in Raid-Helper names are tagged automatically). Alt-click takes a player out.
+- Change Raid Timing with a date and time picker, or remove the raid.
+- Invite: invites everyone online in the team (making it a raid when needed) and sorts them into their groups.
+
+Sharing and reminders
+- Export shows the raid full screen, ready to screenshot for Discord (on Mac, Cmd+Ctrl+Shift+4 copies it to paste straight in).
+- Players in a raid in the next week get a gold team tag on the Roster, and the member card shows the raid and their group. If you're in a raid within 12 hours, Charter reminds you at login.
 - Raids are kept for 14 days after they start.
-- Officers can rearrange a raid: drag a player into another group, onto a player to swap them, or onto Bench. Groups hold 5. Changes go out to guildmates a few seconds after you stop. Alt-click takes a player out of the raid.
-- "Add sign-ups" brings in the rest of Raid-Helper's sign-up list (bench, tentative, late, absent and anyone not placed) without moving anyone who's already in a group. Pasting a new comp into the raid sets everyone's group again.
-- "Add player" adds a guild member by name.
-- Officers can right-click a player in a raid to make them Raid leader, Main tank or Off tank (one raid leader and one main tank per team), and give each healer a tank to heal (or raid healing). Badges show next to names, with a summary of who leads, tanks and heals above the groups. Names with "(RL)", "MT" or "OT" in Raid-Helper are tagged automatically.
-- Raid Calendar layout: a narrower raid list so the groups get more room; a shorter header with a countdown badge; each team card shows its tanks, healers, melee and ranged (red when a team is short on tanks or healers); offline players are faded; open spots in groups show as "empty"; a "not found" button highlights the players Charter couldn't match.
-- Raids with 2 or more teams (up to 4 or more) get team tabs above the groups, plus "All teams". It opens on your team. Bench and the other sign-ups show on every tab. While dragging a player, hold them over a team's tab to open it and drop them into one of its groups. The screenshot shows the tab you're on.
-- Charter now remembers each player's Discord account: when an import matches a sign-up by name, or an officer says who it is, the Discord id (and nickname, if they had none) is saved on the member and shared with the guild. Every officer's later imports find them, even when the Discord name doesn't match the character.
-- Right-click a player in a raid: officers get "This is someone else..." to fix a wrong match, and anyone can pick "This is me" on their own sign-up.
-- Invite button: invites everyone online in the team you're viewing (or the whole raid), making the party a raid when needed, then "Sort into their groups" moves people into the planned groups (a team's groups become raid groups 1, 2, 3 ...). Tells you who's offline or not found. For the raid leader or an assistant.
-- Groups show small icons for the group buffs they bring: Shaman totems, Battle Shout and Leader of the Pack. Hover a group to see what's missing.
-- Roster: players in a raid in the next week get a gold tag with their team. The member card shows the raid, when it starts and their group.
-- Change time and Import use a date and time picker: a month calendar (today outlined), hour and minute steppers (minutes in 15s; the mouse wheel works too), and quick times 19:00 to 21:00. No more typing dates.
-- Export: shows the raid full screen (teams side by side with raid leader, tanks, healing, groups with spec icons, then bench and the rest), ready to screenshot. On Mac press Cmd+Ctrl+Shift+4 and drag over it to copy it, then paste into Discord.
-- Players in a raid show their spec icon (or class icon) and, where the column is wide enough, their spec.
-- Each team is its own card: Raid leader, Tanks and Healing (who heals whom, and healers not assigned yet) at the top, then the team's groups. Bench, players not placed and the other sign-ups have their own cards below.
 
 ## 0.3.10
 
