@@ -17,6 +17,241 @@ local page
 local state = { selected = nil, missing = false, tab = {} }   -- tab[raid id] = team name or "\1all"
 local rows, lines = {}, {}
 
+-- Date and time picker --------------------------------------------------------------------
+-- C:ShowWhenPicker{ heading, t (epoch, optional), title (optional: shows a
+-- title box), onSave = function(t, title) } — a month calendar, hour and
+-- minute steppers, and quick raid times. Times are local.
+
+local picker
+local QUICK_TIMES = { { 19, 0 }, { 19, 30 }, { 20, 0 }, { 20, 30 }, { 21, 0 } }
+local MONTHS = { "January", "February", "March", "April", "May", "June", "July",
+  "August", "September", "October", "November", "December" }
+
+local function defaultWhen()
+  -- today at 20:00, or tomorrow if that's gone
+  local now = date("*t")
+  local t = time({ year = now.year, month = now.month, day = now.day, hour = 20, min = 0, sec = 0 })
+  if t < time() then
+    local tm = date("*t", time() + 86400)
+    t = time({ year = tm.year, month = tm.month, day = tm.day, hour = 20, min = 0, sec = 0 })
+  end
+  return t
+end
+
+local function stepper(parent, x, y, onStep)
+  local minus = UI.Button(parent, "-", 26, 26)
+  minus:SetPoint("TOPLEFT", x, y)
+  local box = UI.Box(parent, col.well)
+  box:SetSize(40, 26)
+  box:SetPoint("LEFT", minus, "RIGHT", 4, 0)
+  local val = UI.Text(box, 14, col.text)
+  val:SetPoint("CENTER")
+  local plus = UI.Button(parent, "+", 26, 26)
+  plus:SetPoint("LEFT", box, "RIGHT", 4, 0)
+  minus:SetScript("OnClick", function() onStep(-1) end)
+  plus:SetScript("OnClick", function() onStep(1) end)
+  box:EnableMouseWheel(true)
+  box:SetScript("OnMouseWheel", function(_, delta) onStep(delta > 0 and 1 or -1) end)
+  return val, minus
+end
+
+local function buildPicker()
+  local f = UI.Box(UIParent, col.bg, col.gold)
+  f:SetFrameStrata("DIALOG")
+  f:SetFrameLevel(50)
+  f:SetWidth(332)
+  f:SetPoint("CENTER", 0, 40)
+  f:EnableMouse(true)
+  f:SetMovable(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", f.StopMovingOrSizing)
+  f.heading = UI.Text(f, 14)
+  f.heading:SetPoint("TOPLEFT", 16, -14)
+
+  f.titleLabel = UI.Text(f, 11, col.muted)
+  f.titleLabel:SetText("Title")
+  f.titleBox = UI.EditBox(f, 300, 26)
+  f.titleBox.edit:SetMaxLetters(60)
+
+  f.prev = UI.Button(f, "<", 26, 24)
+  f.next = UI.Button(f, ">", 26, 24)
+  f.month = UI.Text(f, 13, col.gold)
+  f.month:SetJustifyH("CENTER")
+  f.days, f.wk = {}, {}
+  for i, wd in ipairs({ "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }) do
+    local t = UI.Text(f, 10, col.muted)
+    t:SetText(wd)
+    t:SetJustifyH("CENTER")
+    t:SetWidth(42)
+    f.wk[i] = t
+  end
+  for i = 1, 42 do
+    local b = UI.Button(f, "", 40, 26, "chip")
+    b:SetScript("OnClick", function(self)
+      if not self.day then return end
+      f.sel.year, f.sel.month, f.sel.day = f.view.year, f.view.month, self.day
+      f:Redraw()
+    end)
+    f.days[i] = b
+  end
+  f.timeLabel = UI.Text(f, 11, col.muted)
+  f.timeLabel:SetText("TIME")
+  f.quick = {}
+  for i, qt in ipairs(QUICK_TIMES) do
+    local b = UI.Button(f, string.format("%02d:%02d", qt[1], qt[2]), 56, 22, "chip")
+    b:SetScript("OnClick", function()
+      f.sel.hour, f.sel.min = qt[1], qt[2]
+      f:Redraw()
+    end)
+    f.quick[i] = b
+  end
+  f.preview = UI.Text(f, 12, col.soft)
+  f.preview:SetJustifyH("LEFT")
+  f.preview:SetWordWrap(false)
+  f.save = UI.Button(f, "Save", 90, 26, "primary")
+  f.save:SetPoint("BOTTOMRIGHT", -16, 14)
+  f.cancel = UI.Button(f, "Cancel", 90, 26)
+  f.cancel:SetPoint("RIGHT", f.save, "LEFT", -8, 0)
+  f.cancel:SetScript("OnClick", function() f:Hide() end)
+
+  f.prev:SetScript("OnClick", function()
+    f.view.month = f.view.month - 1
+    if f.view.month < 1 then f.view.month, f.view.year = 12, f.view.year - 1 end
+    f:Redraw()
+  end)
+  f.next:SetScript("OnClick", function()
+    f.view.month = f.view.month + 1
+    if f.view.month > 12 then f.view.month, f.view.year = 1, f.view.year + 1 end
+    f:Redraw()
+  end)
+
+  -- lays out from the top; y depends on whether the title box shows
+  function f:Layout()
+    local y = 42
+    self.titleLabel:SetShown(self.withTitle)
+    self.titleBox:SetShown(self.withTitle)
+    if self.withTitle then
+      self.titleLabel:ClearAllPoints()
+      self.titleLabel:SetPoint("TOPLEFT", 16, -y)
+      self.titleBox:ClearAllPoints()
+      self.titleBox:SetPoint("TOPLEFT", 16, -(y + 16))
+      y = y + 54
+    end
+    self.prev:ClearAllPoints()
+    self.prev:SetPoint("TOPLEFT", 16, -y)
+    self.next:ClearAllPoints()
+    self.next:SetPoint("TOPRIGHT", -16, -y)
+    self.month:ClearAllPoints()
+    self.month:SetPoint("TOP", 0, -(y + 5))
+    y = y + 32
+    for i, t in ipairs(self.wk) do
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", 16 + (i - 1) * 43, -y)
+    end
+    y = y + 16
+    for i, b in ipairs(self.days) do
+      local r, c = math.floor((i - 1) / 7), (i - 1) % 7
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", 16 + c * 43, -(y + r * 29))
+    end
+    y = y + 6 * 29 + 10
+    self.timeLabel:ClearAllPoints()
+    self.timeLabel:SetPoint("TOPLEFT", 16, -(y + 8))
+    if not self.hourVal then
+      self.hourVal, self.hourMinus = stepper(self, 60, -y, function(d)
+        self.sel.hour = (self.sel.hour + d) % 24
+        self:Redraw()
+      end)
+      self.colon = UI.Text(self, 14, col.text)
+      self.colon:SetText(":")
+      -- minutes in steps of 15 (an odd time like :37 snaps to :30 or :45)
+      self.minVal, self.minMinus = stepper(self, 182, -y, function(d)
+        local m = self.sel.min
+        if d > 0 then m = (m - m % 15) + 15 else m = (m % 15 == 0) and (m - 15) or (m - m % 15) end
+        if m < 0 then m = 45 self.sel.hour = (self.sel.hour - 1) % 24
+        elseif m >= 60 then m = 0 self.sel.hour = (self.sel.hour + 1) % 24 end
+        self.sel.min = m
+        self:Redraw()
+      end)
+    end
+    self.hourMinus:ClearAllPoints()
+    self.hourMinus:SetPoint("TOPLEFT", 60, -y)
+    self.minMinus:ClearAllPoints()
+    self.minMinus:SetPoint("TOPLEFT", 182, -y)
+    self.colon:ClearAllPoints()
+    self.colon:SetPoint("TOPLEFT", 170, -(y + 5))
+    y = y + 34
+    for i, b in ipairs(self.quick) do
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", 16 + (i - 1) * 60, -y)
+    end
+    y = y + 32
+    self.preview:ClearAllPoints()
+    self.preview:SetPoint("TOPLEFT", 16, -y)
+    self.preview:SetWidth(300)
+    y = y + 24
+    self:SetHeight(y + 52)
+  end
+
+  function f:Value()
+    local sv = self.sel
+    return time({ year = sv.year, month = sv.month, day = sv.day, hour = sv.hour, min = sv.min, sec = 0 })
+  end
+
+  function f:Redraw()
+    local v, sv = self.view, self.sel
+    self.month:SetText(MONTHS[v.month] .. " " .. v.year)
+    local first = date("*t", time({ year = v.year, month = v.month, day = 1, hour = 12 }))
+    local offset = (first.wday + 5) % 7          -- Monday first
+    local last = date("*t", time({ year = v.year, month = v.month + 1, day = 0, hour = 12 })).day
+    local today = date("*t")
+    for i, b in ipairs(self.days) do
+      local day = i - offset
+      if day >= 1 and day <= last then
+        b.day = day
+        local isToday = v.year == today.year and v.month == today.month and day == today.day
+        local past = time({ year = v.year, month = v.month, day = day, hour = 23, min = 59 }) < time()
+        b.text:SetText((isToday and "|cffe0b252" or (past and MUTED or "")) .. day .. ((isToday or past) and "|r" or ""))
+        UI.SetActive(b, v.year == sv.year and v.month == sv.month and day == sv.day)
+        b:Show()
+      else
+        b.day = nil
+        b:Hide()
+      end
+    end
+    self.hourVal:SetText(string.format("%02d", sv.hour))
+    self.minVal:SetText(string.format("%02d", sv.min))
+    for i, qt in ipairs(QUICK_TIMES) do UI.SetActive(self.quick[i], sv.hour == qt[1] and sv.min == qt[2]) end
+    local t = self:Value()
+    self.preview:SetText(C.EventWhen(t, true) .. MUTED .. "  ·  " .. C.Until(t) .. "|r")
+  end
+
+  tinsert(UISpecialFrames, "CharterWhenPicker")
+  _G.CharterWhenPicker = f
+  return f
+end
+
+function C:ShowWhenPicker(opts)
+  picker = picker or buildPicker()
+  local t = (opts.t and opts.t > 0) and opts.t or defaultWhen()
+  local tm = date("*t", t)
+  picker.sel = { year = tm.year, month = tm.month, day = tm.day, hour = tm.hour, min = tm.min }
+  picker.view = { year = tm.year, month = tm.month }
+  picker.heading:SetText(opts.heading or "When is the raid?")
+  picker.withTitle = opts.title ~= nil
+  picker.titleBox.edit:SetText(opts.title or "")
+  picker:Layout()
+  picker:Redraw()
+  picker.save:SetText(opts.saveText or "Save")
+  picker.save:SetScript("OnClick", function()
+    local title = picker.withTitle and C.Clean(picker.titleBox.edit:GetText(), 60) or nil
+    picker:Hide()
+    opts.onSave(picker:Value(), title)
+  end)
+  picker:Show()
+end
+
 -- Import dialog --------------------------------------------------------------------------
 
 local dialog
@@ -53,8 +288,18 @@ local function buildDialog()
   end
   d.name = field("Title", 16, -70, 260, "Raid")
   d.name.edit:SetMaxLetters(60)
-  d.date = field("Date", 290, -70, 120, "27/12, tomorrow, sat")
-  d.time = field("Time", 424, -70, 120, "20:00 or 8pm")
+  local whenLabel = UI.Text(d, 11, col.muted)
+  whenLabel:SetPoint("TOPLEFT", 290, -70)
+  whenLabel:SetText("When (your local time)")
+  d.whenBtn = UI.Button(d, "Pick a date and time", 254, 26)
+  d.whenBtn:SetPoint("TOPLEFT", 290, -86)
+  function d:SetWhen(t)
+    self.when = t
+    self.whenBtn.text:SetText(t and C.EventWhen(t) or "Pick a date and time")
+  end
+  d.whenBtn:SetScript("OnClick", function()
+    C:ShowWhenPicker({ heading = "When is the raid?", t = d.when, onSave = function(t) d:SetWhen(t) end })
+  end)
 
   local well = UI.Box(d, col.well)
   well:SetPoint("TOPLEFT", 16, -122)
@@ -102,10 +347,7 @@ local function buildDialog()
       .. ".|r" .. (old and (MUTED .. " Adds to \"" .. (old.title ~= "" and old.title or "Raid") .. "\"; everyone keeps their spot unless this is a comp.|r") or ""))
     local t = ev.t or (old and old.t)
     if d.name.edit:GetText() == "" then d.name.edit:SetText(ev.title or (old and old.title) or "") end
-    if t and t > 0 and d.date.edit:GetText() == "" then
-      d.date.edit:SetText(date("%d/%m/%Y", t))
-      d.time.edit:SetText(date("%H:%M", t))
-    end
+    if t and t > 0 and not d.when then d:SetWhen(t) end
   end)
 
   d.save = UI.Button(d, "Import", 100, 26, "primary")
@@ -119,9 +361,9 @@ local function buildDialog()
       d.status:SetText("|cffff9a8aPaste Raid-Helper's JSON first.|r")
       return
     end
-    local t, err = C.ParseWhen(d.date.edit:GetText(), d.time.edit:GetText())
+    local t = d.when
     if not t then
-      d.status:SetText("|cffff9a8a" .. err .. "|r")
+      d.status:SetText("|cffff9a8aPick the raid's date and time first.|r")
       return
     end
     local title = C.Clean(d.name.edit:GetText(), 60)
@@ -160,8 +402,7 @@ function C:ShowEventImport(target)
   dialog.target = ev and target or nil
   dialog.title:SetText(ev and ("Add sign-ups to " .. (ev.title ~= "" and ev.title or "the raid")) or "Import a raid from Raid-Helper")
   dialog.name.edit:SetText(ev and ev.title or "")
-  dialog.date.edit:SetText(ev and ev.t and ev.t > 0 and date("%d/%m/%Y", ev.t) or "")
-  dialog.time.edit:SetText(ev and ev.t and ev.t > 0 and date("%H:%M", ev.t) or "")
+  dialog:SetWhen(ev and ev.t and ev.t > 0 and ev.t or nil)
   dialog.paste:SetText("")
   dialog.status:SetText("")
   dialog:Show()
@@ -171,21 +412,18 @@ end
 -- Officer actions ---------------------------------------------------------------------------
 
 local function editTime(ev)
-  local t = ev.t or 0
-  UI.Prompt("Change the raid", {
-    { label = "Title", value = ev.title or "", max = 60 },
-    { label = "Date", value = t > 0 and date("%d/%m/%Y", t) or "", placeholder = "27/12, tomorrow, sat" },
-    { label = "Time (your local time)", value = t > 0 and date("%H:%M", t) or "", placeholder = "20:00 or 8pm" },
-  }, function(v)
-    local nt, err = C.ParseWhen(v[2], v[3])
-    if not nt then C:Print(err) return end
-    local copy = {}
-    for k, val in pairs(ev) do copy[k] = val end
-    copy.t = nt
-    copy.title = C.Clean(v[1], 60)
-    if copy.title == "" then copy.title = "Raid" end
-    C:SaveEvent(copy)
-  end)
+  C:ShowWhenPicker({
+    heading = "Change the raid",
+    title = ev.title or "",
+    t = ev.t,
+    onSave = function(nt, title)
+      local copy = {}
+      for k, val in pairs(ev) do copy[k] = val end
+      copy.t = nt
+      copy.title = (title and title ~= "") and title or "Raid"
+      C:SaveEvent(copy)
+    end,
+  })
 end
 
 local function linkPrompt(slot)

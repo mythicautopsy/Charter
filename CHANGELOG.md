@@ -20,6 +20,7 @@
 - Invite button: invites everyone online in the team you're viewing (or the whole raid), making the party a raid when needed, then "Sort into their groups" moves people into the planned groups (a team's groups become raid groups 1, 2, 3 ...). Tells you who's offline or not found. For the raid leader or an assistant.
 - Groups show small icons for the group buffs they bring: Shaman totems, Battle Shout and Leader of the Pack. Hover a group to see what's missing.
 - Roster: players in a raid in the next week get a gold tag with their team. The member card shows the raid, when it starts and their group.
+- Change time and Import use a date and time picker: a month calendar (today outlined), hour and minute steppers (minutes in 15s; the mouse wheel works too), and quick times 19:00 to 21:00. No more typing dates.
 - Export: shows the raid full screen (teams side by side with raid leader, tanks, healing, groups with spec icons, then bench and the rest), ready to screenshot. On Mac press Cmd+Ctrl+Shift+4 and drag over it to copy it, then paste into Discord.
 - Players in a raid show their spec icon (or class icon) and, where the column is wide enough, their spec.
 - Each team is its own card: Raid leader, Tanks and Healing (who heals whom, and healers not assigned yet) at the top, then the team's groups. Bench, players not placed and the other sign-ups have their own cards below.
